@@ -17,6 +17,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from envs.lidar import LASER_PLANE_HEIGHT
 from envs.occupancy import OccupancyGrid, from_obstacles, load_ros_map
 from envs.planner import GridPlanner
 
@@ -44,8 +45,8 @@ class Obstacle:
         pos: Centre as (x, y) in metres.
         half_extent: Half width and half depth as (x, y) in metres.
         top: Height of the obstacle's top surface above the floor, metres.
-            Matters because the laser plane is at 0.176 m: anything shorter is
-            invisible to it and only the ZED depth fan sees it. Everything
+            Matters because anything below `LASER_PLANE_HEIGHT` is invisible
+            to the laser and only the ZED depth fan sees it. Everything
             still collides, since the footprint box spans 0 to 0.152 m.
     """
 
@@ -82,7 +83,7 @@ class Scenario:
             laser misses them and only the depth fan sees them.
         low_half_extent: Half extent used for low obstacles.
         low_top: Range of top heights for low obstacles, metres. Kept between
-            the costmap's 0.036 m floor threshold and the 0.176 m laser plane,
+            the costmap's 0.036 m floor threshold and `LASER_PLANE_HEIGHT`,
             so they are exactly the class of obstacle the ZED exists to catch.
         goal_tolerance: Distance at which the goal counts as reached.
         min_goal_distance: Shortest start-to-goal distance worth training on.
@@ -275,8 +276,8 @@ def build(scenario: Scenario, obstacles: tuple[Obstacle, ...]) -> mujoco.MjModel
 
     for i, ob in enumerate(obstacles):
         # Boxes sit ON the floor, so a top of t means half-height t/2 centred
-        # at t/2. Obstacle height is NOT cosmetic any more: the laser plane at
-        # 0.176 m sees over anything shorter.
+        # at t/2. Obstacle height is NOT cosmetic any more: the laser plane
+        # sees over anything shorter.
         half_z = ob.top / 2.0
         body = spec.worldbody.add_body(
             name=f"obstacle_{i}", pos=[ob.pos[0], ob.pos[1], half_z]
@@ -287,7 +288,9 @@ def build(scenario: Scenario, obstacles: tuple[Obstacle, ...]) -> mujoco.MjModel
             size=[ob.half_extent[0], ob.half_extent[1], half_z],
             # Low obstacles drawn differently, so the viewer shows at a glance
             # which ones only the camera can see.
-            rgba=[0.90, 0.55, 0.10, 1.0] if ob.top < 0.176 else [0.75, 0.25, 0.20, 1.0],
+            rgba=[0.90, 0.55, 0.10, 1.0]
+            if ob.top < LASER_PLANE_HEIGHT
+            else [0.75, 0.25, 0.20, 1.0],
         )
 
     # Four walls, so a policy cannot escape the room and wander forever.

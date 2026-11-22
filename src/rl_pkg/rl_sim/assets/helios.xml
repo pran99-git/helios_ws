@@ -161,8 +161,8 @@
         mj_multiRay emits the scan from, so it carries slam_toolbox's
         scan-matching lever arm; it must stay in step with laser_mount_joint.
       -->
-      <site name="laser" pos="0.05 0 0.100" size="0.01" rgba="1 0 0 1"/>
-      <site name="zed_mount" pos="0.106 0 0.050" size="0.01" rgba="0 0 1 1"/>
+      <site name="laser" pos="0.05 0 0.120" size="0.01" rgba="1 0 0 1"/>
+      <site name="zed_mount" pos="0.106 0 0.070" size="0.01" rgba="0 0 1 1"/>
 
       <!--
         Chase camera for eval/play.py. Inside the body, so it follows. Sits

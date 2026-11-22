@@ -178,7 +178,7 @@ gated. The arithmetic lives in `retry.py`, which imports no ROS.
 
 | Gap | Effect | Status |
 |---|---|---|
-| No fused depth scan | The policy trained on laser + ZED fused. Nothing publishes a depth-derived `LaserScan`, so it runs laser-only and is blind below the 0.176 m laser plane. | `depth_scan_topic` is ready for one |
+| No fused depth scan | The policy trained on laser + ZED fused. Nothing publishes a depth-derived `LaserScan`, so it runs laser-only and is blind below the 0.196 m laser plane. | `depth_scan_topic` is ready for one |
 | No obstacle avoidance | tracker_v1 follows the planned route and does not dodge. Replacing its whole scan with noise costs it nothing measurable. | The fallback is not optional behind it |
 | Residual weave | 2.43 wz sign reversals/s with blinding on, against a 1.5 gate | Unsolved; see the policy notes |
 | Replanning is new to it | The simulator plans once per episode, so channel 66 only ever falls. Here a route arrives every second and that value can step. | Raise `replan_period` if it shows |

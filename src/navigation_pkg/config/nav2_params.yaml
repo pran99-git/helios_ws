@@ -496,16 +496,16 @@ local_costmap:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: true
         # Two sources at different heights. The laser sweeps 270 deg but only at
-        # 0.176 m, so anything shorter is invisible to it and the rover drives
-        # into it. The ZED sits LOWER (0.126 m) and sees a ~110 deg forward
+        # 0.196 m, so anything shorter is invisible to it and the rover drives
+        # into it. The ZED sits LOWER (0.146 m) and sees a ~110 deg forward
         # wedge in 3D, which is what catches low obstacles ahead.
         #
         # Heights below are z in the costmap's global_frame (odom). The EKF runs
         # two_d_mode, so odom z = 0 is exactly the base_link plane, and
         # base_link sits at wheel-axle height (wheel_radius 0.076 m). Therefore:
         #     real ground        z = -0.076
-        #     ZED optical centre z = +0.050
-        #     laser plane        z = +0.100
+        #     ZED optical centre z = +0.070
+        #     laser plane        z = +0.120
         observation_sources: scan zed_cloud
         scan:
           topic: /scan

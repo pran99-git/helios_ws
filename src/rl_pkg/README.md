@@ -240,7 +240,7 @@ across the ZED's 110 degrees. Verified against a box 1.2 m ahead:
 | 0.25 m | 0.85 m | 0.80 m | both |
 | 0.50 m | 0.85 m | 0.80 m | both |
 
-The laser plane sits at 0.176 m, so anything shorter is invisible to it.
+The laser plane sits at 0.196 m, so anything shorter is invisible to it.
 Scenarios grow `n_low` obstacles in the 0.06 to 0.15 m band for exactly this
 reason, drawn in orange in the viewer.
 

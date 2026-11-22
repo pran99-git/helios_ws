@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from envs.lidar import (
+    LASER_PLANE_HEIGHT,
     UST10LX_DROPOUT,
     UST10LX_FOV,
     ZED_FOV,
@@ -82,7 +83,18 @@ def test_zed_height_band_matches_the_costmap() -> None:
     assert ZED_MIN_HEIGHT == pytest.approx(0.036)
     assert ZED_MAX_HEIGHT == pytest.approx(0.50)
     # The laser plane sits inside the band, which is why fusion adds anything.
-    assert ZED_MIN_HEIGHT < 0.176 < ZED_MAX_HEIGHT
+    assert ZED_MIN_HEIGHT < LASER_PLANE_HEIGHT < ZED_MAX_HEIGHT
+
+
+def test_laser_plane_matches_the_urdf() -> None:
+    """base_link at the wheel axle plus laser_mount_joint, from the URDF.
+
+    Pinned literally: helios_description and helios.xml both carry this
+    geometry, and a mount that moved in one place only would quietly train
+    the policy on a scan the robot cannot produce.
+    """
+    wheel_radius, laser_mount_z = 0.076, 0.120
+    assert LASER_PLANE_HEIGHT == pytest.approx(wheel_radius + laser_mount_z)
 
 
 # ---------------------------------------------------------------- dropout ---

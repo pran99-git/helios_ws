@@ -368,12 +368,12 @@ sits at wheel-axle height:
 | | z in `odom` | above real ground |
 |---|---|---|
 | Real ground | -0.076 m | 0 |
-| ZED optical centre | +0.050 m | 0.126 m |
-| Laser plane | +0.100 m | 0.176 m |
+| ZED optical centre | +0.070 m | 0.146 m |
+| Laser plane | +0.120 m | 0.196 m |
 
 | Source | Arc | Height band | Range |
 |---|---|---|---|
-| `scan` | 270 deg | single plane at 0.176 m | 6 m |
+| `scan` | 270 deg | single plane at 0.196 m | 6 m |
 | `zed_cloud` | ~110 deg forward | 0.036 m to 0.58 m above ground | 2.5 m |
 
 `min_obstacle_height: -0.040` is the parameter to tune first. It sits 36 mm

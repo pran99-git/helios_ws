@@ -10,9 +10,9 @@ real `/scan` carries 1081 beams at 40 Hz. The reduction itself lives in
 node and this module cannot reduce a scan differently.
 
 The scan is FUSED with ZED depth, because Nav2's local costmap already fuses
-both (`observation_sources: scan zed_cloud`). The laser plane sits at 0.176 m
-and misses anything shorter; the ZED catches obstacles from 36 mm up to
-0.50 m out to 2.5 m. A policy given only the laser would be blind to a class
+both (`observation_sources: scan zed_cloud`). The laser plane sits at
+`LASER_PLANE_HEIGHT` and misses anything shorter; the ZED catches obstacles
+from 36 mm up to 0.50 m out to 2.5 m. A policy given only the laser would be blind to a class
 of obstacle its own baseline handles, which would make any comparison against
 MPPI meaningless.
 """
@@ -33,6 +33,12 @@ from envs.deploy import MAX_RANGE, MIN_RANGE, SCAN_FOV
 UST10LX_FOV: float = SCAN_FOV
 UST10LX_MAX_RANGE: float = MAX_RANGE
 UST10LX_MIN_RANGE: float = MIN_RANGE
+
+#: Height of the laser plane above the floor, metres. The ONE place this
+#: number is written: base_link sits at the wheel axle (wheel_radius 0.076)
+#: and helios_description's laser_mount_joint adds 0.120, so a change to
+#: either must land here and on helios.xml's `laser` site together.
+LASER_PLANE_HEIGHT: float = 0.196
 
 #: Half-angle of the sector counted as "ahead", radians. The rover is
 #: 0.38 m wide and drives nose first, so this is the arc it can actually

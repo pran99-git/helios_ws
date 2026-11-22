@@ -108,7 +108,7 @@
 
             # The local costmap now subscribes to point_cloud/cloud_registered
             # as a second obstacle source, to see the low objects the laser
-            # plane at 0.176 m misses entirely. See navigation_pkg's
+            # plane at 0.196 m misses entirely. See navigation_pkg's
             # nav2_params.yaml obstacle_layer.
             #
             # That subscription is what MAKES the cloud: publish_point_cloud

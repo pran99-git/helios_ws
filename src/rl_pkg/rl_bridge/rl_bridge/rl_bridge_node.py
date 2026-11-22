@@ -79,7 +79,7 @@ class RlBridgeNode(Node):
         # A second scan to fuse, nearer wins. The policy was TRAINED on a
         # scan fused from the laser and the ZED's depth, because Nav2's
         # local costmap fuses both. Left empty it runs laser-only, which is
-        # blind below the laser plane at 0.176 m.
+        # blind below the laser plane at 0.196 m.
         self.declare_parameter("depth_scan_topic", "")
         self.declare_parameter("odom_topic", "/odometry/filtered")  # the EKF
         self.declare_parameter("map_topic", "/map")

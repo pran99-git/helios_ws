@@ -45,7 +45,7 @@ exactly that reason; point RViz's "2D Goal Pose" tool at it.
 
 Keep ZED depth ON despite the policy needing RGB only: the local costmap takes
 the ZED point cloud as its second obstacle source, which is what sees obstacles
-below the 0.176 m laser plane. Measured with the cloud, the policy and MPPI all
+below the 0.196 m laser plane. Measured with the cloud, the policy and MPPI all
 running: 100.2 ms inference and no new EKF rate misses.
 
 Toggle with: walker:=true start_server:=false

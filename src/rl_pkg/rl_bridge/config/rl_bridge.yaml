@@ -23,7 +23,7 @@ rl_bridge:
     scan_topic: /scan
     # The policy was TRAINED on a scan fused from the laser and the ZED's
     # depth, because Nav2's local costmap fuses both. Empty means laser
-    # only, which is blind to anything below the laser plane at 0.176 m.
+    # only, which is blind to anything below the laser plane at 0.196 m.
     # Nothing publishes such a topic yet; see the README.
     depth_scan_topic: ''
     odom_topic: /odometry/filtered    # the EKF output, NOT /wheel/odometry
