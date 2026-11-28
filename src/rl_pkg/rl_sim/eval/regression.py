@@ -106,11 +106,39 @@ def wilson(wins: int, trials: int, z: float = 1.96) -> tuple[float, float]:
 #: under held jitter sits near 1.0. Above this the rover visibly weaves.
 WEAVE_LIMIT: float = 1.5
 
+#: Largest acceptable wz RMS on an empty room, rad/s.
+#:
+#: A rate limit alone is blind to amplitude, which is the half a person
+#: actually sees: tracker_v1 passes on hardware at 1.27 reversals/s while
+#: visibly serpentining, because its wz p95 is 0.48 rad/s, or 27 deg/s, to
+#: hold four centimetres of cross-track. tracker_v1 measures 0.213 here, so
+#: this asks for a third off rather than for perfection.
+WEAVE_RMS_LIMIT: float = 0.14
 
-def weave(policy, episodes: int = 12) -> float:
-    """Yaw-reversal rate on open_room, start transient excluded."""
+
+def weave(
+    policy, episodes: int = 12, blind_yaw_feedback: bool = False
+) -> tuple[float, float]:
+    """Yaw reversal rate and RMS on open_room, start transient excluded.
+
+    Both, because the rate alone cannot see amplitude. A fast small dither
+    and a slow wide swing score alike on reversals, and only the second is
+    what a person watching calls a serpentine.
+
+    Args:
+        policy: Anything with SB3's `predict`.
+        episodes: Episodes to average over.
+        blind_yaw_feedback: Score the configuration rl_bridge deploys, which
+            zeroes the two yaw-feedback channels. Off by default because the
+            banked floors were measured without it.
+
+    Returns:
+        Reversals per second, and wz RMS in rad/s.
+    """
     env = RoverEnv(
-        scenario=next(s for s in scenarios.SUITE if s.name == "open_room"), seed=0
+        scenario=next(s for s in scenarios.SUITE if s.name == "open_room"),
+        blind_yaw_feedback=blind_yaw_feedback,
+        seed=0,
     )
     rates = []
     for episode in range(episodes):
@@ -126,13 +154,21 @@ def weave(policy, episodes: int = 12) -> float:
                 break
     wz = np.array(rates)
     sign = np.sign(wz[np.abs(wz) > 0.02])
-    return float(np.sum(np.diff(sign) != 0) / (len(wz) * env.dt))
+    reversals = float(np.sum(np.diff(sign) != 0) / (len(wz) * env.dt))
+    return reversals, float(np.sqrt(np.mean(wz**2)))
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("policy", type=Path)
     ap.add_argument("--episodes", type=int, default=50)
+    ap.add_argument(
+        "--blind",
+        action="store_true",
+        help="score the configuration rl_bridge deploys, with the two "
+        "yaw-feedback channels zeroed; the banked floors were measured "
+        "without it, so use it on BOTH policies when comparing",
+    )
     args = ap.parse_args()
 
     from stable_baselines3 import PPO
@@ -184,14 +220,17 @@ def main() -> int:
             f"{100 * BASELINE[name]:6.0f}% "
             f"{offset:8.3f}   {'ok' if ok else 'REGRESSED'}"
         )
-    reversals = weave(model)
-    ok = reversals <= WEAVE_LIMIT
+    reversals, wz_rms = weave(model, blind_yaw_feedback=args.blind)
+    ok = reversals <= WEAVE_LIMIT and wz_rms <= WEAVE_RMS_LIMIT
     failed += [] if ok else ["weave"]
     # No interval on this one: it is a mean over thousands of control steps,
     # and every policy measured so far misses the limit by more than twice.
     print(
         f"  {'weave (open)':16s} {reversals:7.2f}/s {'':>16s} "
-        f"{WEAVE_LIMIT:6.1f}/s {'':>8s}   {'ok' if ok else 'WEAVING'}"
+        f"{WEAVE_LIMIT:6.1f}/s {'':>8s}   {'ok' if ok else 'WEAVING'}\n"
+        f"  {'wz rms (open)':16s} {wz_rms:7.3f}   {'':>16s} "
+        f"{WEAVE_RMS_LIMIT:6.2f}   {'':>8s}   "
+        f"{'ok' if wz_rms <= WEAVE_RMS_LIMIT else 'TOO WIDE'}"
     )
 
     if failed:

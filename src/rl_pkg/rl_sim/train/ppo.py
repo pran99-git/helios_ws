@@ -16,7 +16,6 @@ Everything lands in runs/<name>_<timestamp>/, which is gitignored:
 from __future__ import annotations
 
 import argparse
-import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -31,6 +30,7 @@ sys.path.insert(0, str(ROOT))
 
 from envs import scenarios
 from envs.lidar import LidarSpec
+from envs.reward import RewardWeights
 from envs.rover_env import RoverEnv
 
 DEFAULT_CONFIG = ROOT / "train" / "config" / "rover_ppo.yaml"
@@ -77,6 +77,10 @@ def make_env(cfg: dict[str, Any], scenario_name: str, seed: int):
         A zero-argument callable returning a fresh environment.
     """
     env_cfg = cfg["env"]
+    # Any subset of RewardWeights' fields; the rest keep their defaults. Read
+    # here rather than in reward.py so the run folder's copied config records
+    # which weights produced the policy.
+    weights = RewardWeights(**cfg.get("reward", {}))
 
     def _init() -> RoverEnv:
         return RoverEnv(
@@ -84,10 +88,42 @@ def make_env(cfg: dict[str, Any], scenario_name: str, seed: int):
             lidar_spec=LidarSpec(beams=int(env_cfg["lidar_beams"])),
             decimation=int(env_cfg["decimation"]),
             mass_randomisation=float(env_cfg["mass_randomisation"]),
+            weights=weights,
+            blind_yaw_feedback=bool(env_cfg.get("blind_yaw_feedback", False)),
             seed=seed,
         )
 
     return _init
+
+
+def apply_overrides(cfg: dict[str, Any], settings: list[str]) -> None:
+    """Apply `section.key=value` overrides in place, for sweeps.
+
+    Values are parsed as YAML, so `-0.06` arrives as a float and `false` as
+    a bool rather than as strings the env would then misread. The key must
+    already exist: a typo in a sweep would otherwise run the default and
+    look like a null result.
+
+    Args:
+        cfg: The parsed config, modified in place.
+        settings: Strings of the form `section.key=value`.
+
+    Raises:
+        ValueError: On a malformed setting or an unknown key.
+    """
+    for setting in settings:
+        if "=" not in setting:
+            raise ValueError(f"expected section.key=value, got {setting!r}")
+        path, raw = setting.split("=", 1)
+        keys = path.split(".")
+        node = cfg
+        for key in keys[:-1]:
+            if key not in node:
+                raise ValueError(f"no section {key!r} in the config")
+            node = node[key]
+        if keys[-1] not in node:
+            raise ValueError(f"no key {path!r} in the config")
+        node[keys[-1]] = yaml.safe_load(raw)
 
 
 def main() -> int:
@@ -97,9 +133,18 @@ def main() -> int:
         "--timesteps", type=int, default=None, help="override run.total_timesteps"
     )
     ap.add_argument("--name", type=str, default=None, help="override run.name")
+    ap.add_argument(
+        "--set",
+        dest="settings",
+        action="append",
+        default=[],
+        metavar="section.key=value",
+        help="override one config value, repeatable; for sweeps",
+    )
     args = ap.parse_args()
 
     cfg: dict[str, Any] = yaml.safe_load(args.config.read_text())
+    apply_overrides(cfg, args.settings)
     run_cfg, ppo_cfg = cfg["run"], cfg["ppo"]
     timesteps = args.timesteps or int(run_cfg["total_timesteps"])
     name = args.name or str(run_cfg["name"])
@@ -111,7 +156,9 @@ def main() -> int:
     stamp = datetime.now(timezone.utc).astimezone()
     out = RUNS / f"{name}_{stamp:%Y%m%d_%H%M%S}"
     (out / "checkpoints").mkdir(parents=True, exist_ok=True)
-    shutil.copy(args.config, out / "config.yaml")
+    # The EFFECTIVE config, not the file: a copy would omit --set overrides
+    # and the run folder would claim settings that never ran.
+    (out / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
 
     # Imported here, not at module scope: SB3 pulls in torch, which takes
     # seconds, and --help should not pay for it.

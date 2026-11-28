@@ -19,10 +19,12 @@ from gymnasium import spaces
 from envs import scenarios
 from envs.deploy import (
     LOOKAHEADS,
+    YAW_FEEDBACK_CHANNELS,
     ObservationContract,
     RateLimiter,
     VelocityLimits,
     assemble,
+    blind,
     scale_action,
 )
 from envs.hardware import (
@@ -90,6 +92,7 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         lidar_spec: LidarSpec | None = None,
         limits: VelocityLimits | None = None,
         weights: RewardWeights | None = None,
+        blind_yaw_feedback: bool = False,
         decimation: int = DEFAULT_DECIMATION,
         mass_randomisation: float = 0.3,
         hardware: HardwareModel | None = None,
@@ -102,6 +105,11 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
             lidar_spec: Scan geometry. Defaults to 60 beams over 270 degrees.
             limits: Velocity envelope. Defaults to the rover's real limits.
             weights: Reward coefficients.
+            blind_yaw_feedback: Zero the commanded and measured yaw-rate
+                channels, as rl_bridge does on the robot. Default False
+                because every banked score in eval/regression.py was
+                measured without it; set it True to train and score the
+                configuration that actually deploys.
             decimation: Physics steps per control step.
             mass_randomisation: Fractional spread applied to body mass each
                 reset. The model's mass is an estimate, so this converts that
@@ -120,6 +128,9 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         self._spec = lidar_spec or LidarSpec()
         self._limits = limits or VelocityLimits()
         self._weights = weights or RewardWeights()
+        # Matched to the robot when set: the policy is otherwise fitted to
+        # two inputs rl_bridge forces to zero before every inference.
+        self._blinded = YAW_FEEDBACK_CHANNELS if blind_yaw_feedback else ()
         self._decimation = decimation
         self._mass_randomisation = mass_randomisation
         self._hardware = hardware or HardwareModel()
@@ -428,7 +439,7 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
             self._measured_twist,
         )
         self._carrot_bearing = observation.carrot_bearing
-        return observation.vector
+        return blind(observation.vector, self._blinded)
 
     def _collided(self) -> bool:
         """Whether the footprint is touching anything this step."""

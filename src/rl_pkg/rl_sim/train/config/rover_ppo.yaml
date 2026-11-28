@@ -3,9 +3,9 @@
 # Consumes: envs/rover_env.py and envs/scenarios.py
 # Produces: runs/<name>/ holding checkpoints, the best model, and tensorboard
 #
-# Defaults are a sane starting point, not a tuned set. The reward weights in
-# envs/reward.py are the thing to iterate on first; hyperparameters matter
-# less than shaping on a task this simple.
+# Defaults are a sane starting point, not a tuned set. The reward weights
+# below are the thing to iterate on first; hyperparameters matter less than
+# shaping on a task this simple.
 
 run:
   name: "rover_ppo"          # run folder under runs/; a timestamp is appended
@@ -50,6 +50,22 @@ env:
   decimation: 12             # physics steps per control step -> 48 ms, ~20 Hz
   lidar_beams: 60            # downsampled from the UST-10LX's ~1081
   mass_randomisation: 0.3    # fraction, +-30% on body mass each reset
+  # Zero the commanded and measured yaw-rate channels, as rl_bridge does on
+  # the robot. OFF trains a policy that leans on two inputs deployment then
+  # forces to zero, which is the mismatch behind the residual weave: the
+  # unblinded policy reverses yaw 3.74 times a second, the blinded one 2.43.
+  blind_yaw_feedback: true
+
+# Any subset of envs/reward.py's RewardWeights; omitted fields keep their
+# defaults. Set here rather than in the source so the run folder's copy of
+# this file records what produced the policy.
+reward:
+  # Penalty per unit change in the RAW action, which is almost entirely a wz
+  # term: wz contributes 0.209 of the 0.224 mean step-to-step action change,
+  # and reverses sign on 16.7% of steps against vy's 0.2%. At -0.015 the
+  # penalty costs 8.7% of the progress a full-speed step earns, which has
+  # not been enough to deter that. Sweep this first.
+  jerk: -0.06
 
 ppo:
   # Rollout length PER ENV. 512 x 12 envs is a 6144-step batch, which is
