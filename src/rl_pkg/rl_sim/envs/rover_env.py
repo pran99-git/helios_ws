@@ -363,6 +363,30 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         return self._goal.copy()
 
     @property
+    def commanded(self) -> np.ndarray:
+        """Body twist last sent to the wheels, [vx, vy, wz].
+
+        Post rate-limiter, so it is what `/cmd_vel` would carry and also
+        observation channels 67 to 69. A copy, because the limiter keeps
+        mutating its own array.
+        """
+        return self._rate.current.copy()
+
+    @property
+    def measured(self) -> np.ndarray:
+        """Body twist the observation reports, [vx, vy, wz].
+
+        Carries the simulated sensor noise and lag, so it differs from
+        `commanded` by the slip the policy is trained to expect.
+        """
+        return self._measured_twist.copy()
+
+    @property
+    def limits(self) -> VelocityLimits:
+        """The envelope the action maps onto."""
+        return self._limits
+
+    @property
     def contract(self) -> ObservationContract:
         """What this env's observation vector means, for a deployed policy."""
         return self._contract

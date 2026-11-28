@@ -13,6 +13,10 @@ Needs the Jetson's own display. Over SSH the viewer has no GL context; use
 
 Keys in the viewer: space pauses, and the usual MuJoCo bindings apply.
 Press Tab for the UI panels.
+
+The bottom-left overlay carries the commanded and measured BODY twist. Read
+that rather than MuJoCo's own panels: the rover runs on world-frame slide
+joints, so the `qvel` in those panels swaps x for y as it turns.
 """
 
 from __future__ import annotations
@@ -38,6 +42,50 @@ from envs.rover_env import RoverEnv
 ROUTE_Z: float = 0.02
 ROUTE_RGBA: tuple[float, float, float, float] = (0.1, 0.8, 0.3, 1.0)
 GOAL_RGBA: tuple[float, float, float, float] = (0.9, 0.2, 0.8, 1.0)
+
+
+#: Below this a twist reads as standing still rather than drifting, m/s and
+#: rad/s. Just above the measured noise floor from the bags.
+STILL: float = 0.005
+
+
+def _sense(value: float, positive: str, negative: str) -> str:
+    """Name the direction of one axis, or "-" when it is not moving."""
+    if value > STILL:
+        return positive
+    return negative if value < -STILL else "-"
+
+
+def twist_overlay(env: RoverEnv) -> list[tuple]:
+    """Both body twists and the envelope, as viewer overlay text.
+
+    BODY frame, unlike MuJoCo's own panels. The rover is modelled on
+    world-frame slide joints, so the `qvel` those panels show swaps x for y
+    as the rover turns and reads as motion that is not happening.
+
+    Signs follow REP-103: +vx ahead, +vy to the rover's left, +wz
+    counterclockwise seen from above. Reading only, so nothing here can
+    affect what the policy sees or what the reward scores.
+    """
+    commanded, measured = env.commanded, env.measured
+    low, high = env.limits.min_velocity, env.limits.max_velocity
+    values = (
+        f"vx {commanded[0]:+.3f}   vy {commanded[1]:+.3f}   wz {commanded[2]:+.3f}\n"
+        f"vx {measured[0]:+.3f}   vy {measured[1]:+.3f}   wz {measured[2]:+.3f}\n"
+        f"{_sense(measured[0], 'forward', 'back'):<9}"
+        f"{_sense(measured[1], 'left', 'right'):<9}"
+        f"{_sense(measured[2], 'ccw', 'cw')}\n"
+        f"vx {low[0]:+.2f} to {high[0]:+.2f}   vy +/-{high[1]:.2f}   "
+        f"wz +/-{high[2]:.2f}   (no reverse)"
+    )
+    return [
+        (
+            mujoco.mjtFontScale.mjFONTSCALE_150,
+            mujoco.mjtGridPos.mjGRID_BOTTOMLEFT,
+            "commanded\nmeasured\nmoving\nenvelope",
+            values,
+        )
+    ]
 
 
 def draw_route(scene: mujoco.MjvScene, route: list, goal: np.ndarray) -> None:
@@ -195,6 +243,7 @@ def _watch(env: RoverEnv, predict, args: argparse.Namespace) -> int:
                 started = time.perf_counter()
                 obs, _reward, terminated, truncated, info = _step(env, predict, obs)
                 steps += 1
+                viewer.set_texts(twist_overlay(env))
                 viewer.sync()
                 if terminated or truncated:
                     outcome = _outcome(info, truncated)
