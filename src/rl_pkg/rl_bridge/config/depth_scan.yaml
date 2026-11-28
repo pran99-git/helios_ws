@@ -1,0 +1,57 @@
+### The ZED's point cloud flattened into the scan the policy was trained on.
+#
+# Consumes:  /zed/zed_node/point_cloud/cloud_registered   PointCloud2, 10 Hz
+# Produces:  /zed/scan                                    sensor_msgs/LaserScan
+#
+# The policy's scan channel is a FUSION of the laser and the ZED's depth,
+# because Nav2's local costmap fuses both (`observation_sources: scan
+# zed_cloud`). The laser plane sits at 0.196 m and misses anything shorter,
+# so without this the policy runs blind below it and drags low obstacles.
+#
+# This node publishes BEST_EFFORT (sensor-data QoS). rl_bridge subscribes
+# BEST_EFFORT to match: a RELIABLE reader will not match a BEST_EFFORT writer
+# at all, and the fusion would silently never happen.
+#
+# The geometry below is a CONTRACT with rl_bridge, not a set of preferences.
+# `fuse` requires the second source to arrive on the policy's own bearing
+# grid with uncovered bins already at max_range, so this must publish the
+# full sweep and let the bins outside the camera's view come back empty.
+
+pointcloud_to_laserscan:
+  ros__parameters:
+    # Heights are measured in this frame. base_link is the frame nav2 already
+    # documents its own height band in: z = 0 is the base_link plane and the
+    # real ground sits at -0.076 (wheel_radius), so the numbers below read
+    # the same way as nav2_params' zed_cloud source.
+    target_frame: base_link
+    transform_tolerance: 0.05       # s of TF slack before a cloud is dropped
+
+    # The obstacle band, identical to nav2_params' zed_cloud source so the
+    # policy and the costmap agree on what counts as an obstacle.
+    min_height: -0.040              # m, = 36 mm above the floor
+    max_height: 0.50                # m, well above the 0.196 m laser plane
+
+    # MUST span the policy's whole sweep, not the camera's 110 deg. The
+    # reduction in rl_bridge rebins whatever arrives across all 60 beams, so
+    # a 110 deg scan would be stretched by 2.45x and every obstacle would be
+    # reported at the wrong bearing, silently.
+    angle_min: -2.356               # rad, -135 deg
+    angle_max: 2.356                # rad, +135 deg
+    angle_increment: 0.0087         # rad, 0.5 deg: ~9 beams per 4.5 deg bin
+
+    # 0.25 m is the ZED's own depth floor; 10.0 m is the contract's MAX_RANGE,
+    # which divides the scan on its way into the observation.
+    range_min: 0.25                 # m
+    range_max: 10.0                 # m
+
+    scan_time: 0.1                  # s, the cloud's 10 Hz period
+
+    # MANDATORY. A bearing with no points must come back as +inf, which
+    # `clean` maps to max_range and the policy reads as open space. With
+    # false the package emits range_max + 1, which is finite, survives
+    # `clean`, and normalises to 1.1 on a channel trained only on [0, 1].
+    use_inf: true
+
+    # One cloud deep. The policy acts on the freshest depth it has; a backlog
+    # would only feed it clouds older than its own control period.
+    queue_size: 1

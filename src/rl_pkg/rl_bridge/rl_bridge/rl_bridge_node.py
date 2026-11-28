@@ -30,7 +30,7 @@ from nav_msgs.msg import Path as RoutePath
 from rclpy.action import ActionClient
 from rclpy.duration import Duration
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
@@ -185,8 +185,20 @@ class RlBridgeNode(Node):
         # scan rather than a backlog the control loop would drive on late.
         self.create_subscription(LaserScan, text("scan_topic"), self._on_scan, 1)
         depth_topic = text("depth_scan_topic")
+        self._depth_wired = bool(depth_topic)
         if depth_topic:
-            self.create_subscription(LaserScan, depth_topic, self._on_depth, 1)
+            # BEST_EFFORT, unlike the laser above: pointcloud_to_laserscan
+            # publishes sensor-data QoS, and a RELIABLE reader will not match
+            # a BEST_EFFORT writer at all. The subscription would simply never
+            # fire and the rover would run laser-only with no error anywhere.
+            # Asking for less also matches a RELIABLE publisher, so this works
+            # whatever ends up producing the scan.
+            self.create_subscription(
+                LaserScan,
+                depth_topic,
+                self._on_depth,
+                QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT),
+            )
         else:
             self.get_logger().warn(
                 "no depth_scan_topic: the policy was trained on a laser+ZED "
@@ -493,10 +505,7 @@ class RlBridgeNode(Node):
         if age > self._replan_period or abs(projection.offset) > self._deviation:
             self._request_route()
 
-        scan = self._scan
-        # Either sensor seeing an obstacle is enough, as in a costmap cell.
-        if self._depth is not None and now - self._depth_at <= self._sensor_timeout:
-            scan = fuse(scan, self._depth)
+        scan, _ = self._fuse_depth(self._scan, now)
 
         observation = assemble(
             self._contract,
@@ -531,6 +540,35 @@ class RlBridgeNode(Node):
         self._driving = True
         self._status = "driving"
 
+    def _fuse_depth(self, scan: np.ndarray, now: float) -> tuple[np.ndarray, bool]:
+        """Merge live depth into the laser scan, nearer wins.
+
+        Either sensor seeing an obstacle is enough, as in a costmap cell.
+        Recomputed on demand rather than cached from the tick, because the
+        status timer runs whether or not the tick does, and a cached array
+        would report the fusion state of some earlier goal.
+
+        Args:
+            scan: The reduced laser scan.
+            now: Current time, for the depth freshness test.
+
+        Returns:
+            The scan the policy sees, and whether depth contributed to it.
+        """
+        if self._depth is None or now - self._depth_at > self._sensor_timeout:
+            return scan, False
+        return fuse(scan, self._depth), True
+
+    def _depth_marker(self, live: bool) -> str:
+        """How the status line describes the depth channel.
+
+        Three states, not two: a stale channel means the converter is not
+        publishing, which looks identical to laser-only unless it is named.
+        """
+        if not self._depth_wired:
+            return "depth off"
+        return "depth live" if live else "depth stale"
+
     def _reached(self, pose: Pose2D) -> bool:
         """Whether the rover is within tolerance of the goal position."""
         if self._goal is None:
@@ -551,11 +589,16 @@ class RlBridgeNode(Node):
         The first live runs are judged on this line, so it carries the
         quantities that explain a command rather than just the verdict.
         """
+        if self._scan is None:
+            clearance, marker = "no scan yet", self._depth_marker(live=False)
+        else:
+            fused, live = self._fuse_depth(self._scan, self._now())
+            clearance = f"clearance {fused.min():.2f} m"
+            marker = self._depth_marker(live)
         parts = [
             self._status,
-            f"clearance {self._scan.min():.2f} m"
-            if self._scan is not None
-            else "no scan yet",
+            clearance,
+            marker,
             f"carrot {math.degrees(self._bearing):+.0f} deg",
         ]
         if self._route:

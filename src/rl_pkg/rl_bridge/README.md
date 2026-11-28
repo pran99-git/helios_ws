@@ -103,6 +103,7 @@ Full list with units in `config/rl_bridge.yaml`.
 | `speed_scale` | 1.0 | Leash on the published twist. Scales output only, so the difference appears as slip in the measured channel. |
 | `blind_yaw_feedback` | true | See above. |
 | `sensor_timeout` | 0.30 s | Older than this holds the rover instead of driving on it. |
+| `depth` (launch arg) | true | Starts `pointcloud_to_laserscan` and fuses the ZED into the policy's scan, which is what it trained on. `false` runs laser-only. |
 | `planner_retry_min` | 0.2 s | Wait after a refused route, doubling each failure. Zero disables the backoff. |
 | `planner_retry_max` | 2.0 s | Ceiling on that wait, matching nav2's `max_planning_time`. |
 | `depth_scan_topic` | empty | See the gap below. |
@@ -148,6 +149,42 @@ wait    0.2s  0.4s  0.8s  1.6s  2.0s   (capped at planner_retry_max)
 A success clears the wait, so an ordinary `replan_period` replan is never
 gated. The arithmetic lives in `retry.py`, which imports no ROS.
 
+## The depth channel
+
+The policy's 60 scan beams are a **fusion** of the laser and the ZED's depth,
+because Nav2's local costmap fuses both. The laser plane sits at 0.196 m and
+misses anything shorter, so laser-only leaves the rover blind to exactly the
+class of obstacle the camera exists to catch.
+
+```
+/zed/zed_node/point_cloud/cloud_registered   PointCloud2, 10 Hz, REDUCED
+        |
+        +--> nav2 local costmap           already subscribing, unchanged
+        |
+        +--> pointcloud_to_laserscan      config/depth_scan.yaml
+                  /zed/scan               LaserScan, +/-135 deg
+                        |
+                  _reduce -> clean -> sector -> downsample -> 60 beams
+                        |
+                  fuse(laser, depth)      nearer wins
+```
+
+Two things in `depth_scan.yaml` are contracts rather than preferences, and
+both fail silently if changed:
+
+| Setting | Why it cannot move |
+|---|---|
+| `angle_min`/`angle_max` at ±135° | The reduction rebins whatever arrives across all 60 beams. Publishing only the camera's 110 deg would stretch every bearing by 2.45x, with no error |
+| `use_inf: true` | An empty bearing must arrive as `inf`, which `clean` maps to `max_range`. With `false` it arrives as `range_max + 1`, which survives `clean` and normalises to 1.1 on a channel trained only on [0, 1] |
+
+The bridge subscribes BEST_EFFORT, because `pointcloud_to_laserscan` publishes
+sensor-data QoS and a RELIABLE reader never matches a BEST_EFFORT writer. That
+mismatch produces no error: the subscription simply never fires.
+
+`/rl/status` reports the **fused** clearance plus one of `depth live`,
+`depth stale` or `depth off`, so a converter that is not publishing is visible
+rather than indistinguishable from laser-only.
+
 ## Deployment pipeline
 
 ```
@@ -178,7 +215,7 @@ gated. The arithmetic lives in `retry.py`, which imports no ROS.
 
 | Gap | Effect | Status |
 |---|---|---|
-| No fused depth scan | The policy trained on laser + ZED fused. Nothing publishes a depth-derived `LaserScan`, so it runs laser-only and is blind below the 0.196 m laser plane. | `depth_scan_topic` is ready for one |
+| Depth never run live | The fused path is wired and verified against a synthetic cloud, but has never seen the real ZED. | Launch with `depth:=false` to fall back to laser-only |
 | No obstacle avoidance | tracker_v1 follows the planned route and does not dodge. Replacing its whole scan with noise costs it nothing measurable. | The fallback is not optional behind it |
 | Residual weave | 2.43 wz sign reversals/s with blinding on, against a 1.5 gate | Unsolved; see the policy notes |
 | Replanning is new to it | The simulator plans once per episode, so channel 66 only ever falls. Here a route arrives every second and that value can step. | Raise `replan_period` if it shows |
