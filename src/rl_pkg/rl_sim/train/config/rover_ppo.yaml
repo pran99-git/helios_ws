@@ -62,8 +62,10 @@ env:
   # swing measured on the ground.
   speed_scale: [0.6, 1.0]    # fraction of the published twist, low and high
   # Seconds between routes, planned from the estimated pose like rl_bridge
-  # does; null plans once per episode. Matches rl_bridge's replan_period.
-  replan_period: 1.0         # s
+  # does; null plans once per episode. OFF: with it on, PPO settles on
+  # standing still and never reaches a goal, although a hand-written carrot
+  # follower still succeeds under it. Cause not yet found.
+  replan_period: null        # s, or null for one route per episode
 
 # Any subset of envs/reward.py's RewardWeights; omitted fields keep their
 # defaults. Set here rather than in the source so the run folder's copy of

@@ -215,11 +215,6 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         self._route_length = 0.0
         self._planner: scenarios.GridPlanner | None = None
         self._route_at = 0.0
-        # The previous step's inputs, kept so a replan can re-score the
-        # step's starting point against the route that replaced it.
-        self._last_truth = np.zeros(3)
-        self._last_estimate = np.zeros(3)
-        self._last_ranges = np.zeros(self._spec.beams)
         self._previous_remaining = 0.0
         self._previous_action = np.zeros(3)
         self._elapsed = 0.0
@@ -260,7 +255,7 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         lo, hi = self._hardware.yaw_delay_steps
         return (linear, linear, int(self._rng.integers(lo, hi + 1)))
 
-    def _replan(self, estimated: np.ndarray) -> None:
+    def _replan(self, estimated: np.ndarray) -> bool:
         """Replace the route with one from the estimated pose, if one is due.
 
         rl_bridge asks Nav2 for a fresh route every `replan_period` seconds,
@@ -268,39 +263,35 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         from the pose localisation reports. Each new route re-anchors the
         carrots, which the policy otherwise never sees during training.
 
-        The step's starting point is re-scored on the new route, so progress
-        and alignment for this step compare like with like rather than
-        paying out for the route changing underneath the rover.
+        Called AFTER the step is scored. The remaining distance carried into
+        the next step stays measured on the OLD route, so the change between
+        the two routes is paid or charged as progress. Progress then sums to
+        the start length minus what is left, however often the route
+        changes: a replan that finds a shortcut pays for it, and one forced
+        by wandering off charges for it.
 
         Args:
             estimated: The pose localisation reports after this step.
+
+        Returns:
+            Whether the route changed.
         """
         if self._replan_period is None or self._planner is None:
-            return
+            return False
         offset = project(self._route, float(estimated[0]), float(estimated[1])).offset
         due = self._elapsed - self._route_at >= self._replan_period
         if not due and abs(offset) <= self._replan_deviation:
-            return
+            return False
         self._route_at = self._elapsed
         try:
             route = self._planner.plan(estimated[:2], self._goal)
         except RuntimeError:
             # The bridge keeps driving the old route when the planner
             # refuses, and so does this.
-            return
+            return False
         self._route = route
         self._route_length = route_length(route)
-        before = project(route, float(self._last_truth[0]), float(self._last_truth[1]))
-        self._previous_remaining = max(0.0, self._route_length - before.arc)
-        self._carrot_bearing = assemble(
-            self._contract,
-            self._last_ranges,
-            self._last_estimate,
-            route,
-            self._route_length,
-            self._rate.current,
-            self._measured_twist,
-        ).carrot_bearing
+        return True
 
     def _place_obstacles(self, layout: tuple[scenarios.Obstacle, ...]) -> None:
         """Move this episode's obstacles without recompiling the model.
@@ -601,15 +592,8 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
 
         arc = project(self._route, float(start[0]), float(start[1])).arc
         self._previous_remaining = max(0.0, self._route_length - arc)
-        truth = self._true_pose()
-        estimated = self._pose_estimator.estimate(truth)
-        ranges = self._sense()
-        self._last_truth, self._last_estimate, self._last_ranges = (
-            truth,
-            estimated,
-            ranges,
-        )
-        return self._observe(ranges, estimated), {
+        estimated = self._pose_estimator.estimate(self._true_pose())
+        return self._observe(self._sense(), estimated), {
             "goal": self._goal.copy(),
             "route_length": self._route_length,
             "delay_steps": self._delay.steps,
@@ -657,7 +641,6 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         distance = float(np.linalg.norm(self._goal - truth[:2]))
         ranges = self._sense()
         nearest = float(ranges.min())
-        self._replan(estimated)
         ahead = forward_clearance(ranges, self._spec)
         reached = distance <= self._scenario.goal_tolerance
 
@@ -698,11 +681,10 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
 
         self._previous_remaining = left
         self._previous_action = clipped
-        self._last_truth, self._last_estimate, self._last_ranges = (
-            truth,
-            estimated,
-            ranges,
-        )
+        if self._replan(estimated):
+            # The policy acts next on the new route, and the next step's
+            # alignment term starts from its bearing.
+            observation = self._observe(ranges, estimated)
         truncated = self._elapsed >= self._scenario.time_limit
 
         info: dict[str, Any] = {
