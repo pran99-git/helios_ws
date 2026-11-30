@@ -230,6 +230,9 @@ ground, and over-steers into a slow swing.
 Three switches in `train/config/rover_ppo.yaml` reproduce what `rl_bridge`
 does to the policy on the robot. All three default off in `RoverEnv`, because
 the banked scores in `eval/regression.py` were measured without them.
+`replan_period` is also off in the training config: with it on, PPO settles
+on standing still and never reaches a goal, while a hand-written carrot
+follower still succeeds. The cause is not yet found.
 
 | Setting | What `rl_bridge` does | Why it matters |
 |---|---|---|
@@ -241,7 +244,7 @@ Score a policy in the same configuration:
 
 ```bash
 env -u PYTHONPATH python eval/regression.py policies/<p>.zip \
-    --blind --replan 1.0 --speed-scale 1.0
+    --blind --speed-scale 1.0
 ```
 
 ### Reward on truth, observation on the estimate
