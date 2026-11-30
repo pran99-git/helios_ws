@@ -197,6 +197,8 @@ bags in `datasets/vla_runs/`:
 |---|---|---|
 | `cmd_vel` to `odometry` lag, `vx` | **230 ms** | cross-correlation, r = 0.98-1.00, 9 runs |
 | Same, `wz` | 300 ms | as above |
+| `cmd_vel_rl` to `odometry` delay, `wz` | **264 ms**, p10 252, p90 288 | delay fit on the live RL run, 17 segments |
+| Same, `vx` | 180 ms, p10 120, p90 242 | as above |
 | Dead time to 25% of a step, `vx` | 160 ms median, p10 41, p90 263 | n = 38 step events |
 | Settled twist noise sd | 0.0009, 0.0022, 0.0037 | n = 153,931 samples at rest |
 | Steady-state tracking | odom/cmd = 1.04 | plateau comparison |
@@ -211,9 +213,36 @@ which is one stage of calibrated modelling rather than three stages of
 guessing at encoder slip and VIO tracking loss.
 
 Latency is a **delay line, not a first-order lag**, because dead time has no
-response at all for its duration. Each episode redraws it from 1 to 5 control
-periods, since a policy tuned to one latency will not survive the measured
-spread.
+response at all for its duration. Each episode redraws it, since a policy
+tuned to one latency will not survive the measured spread:
+
+| Axis | Control periods | Milliseconds |
+|---|---|---|
+| `vx`, `vy` | 1 to 5 | 48 to 240 |
+| `wz` | 4 to 7 | 192 to 336 |
+
+Yaw gets its own range because the heading loop closes through it. Trained on
+the linear range, a policy steers with about half the lag it meets on the
+ground, and over-steers into a slow swing.
+
+### Trained as deployed
+
+Three switches in `train/config/rover_ppo.yaml` reproduce what `rl_bridge`
+does to the policy on the robot. All three default off in `RoverEnv`, because
+the banked scores in `eval/regression.py` were measured without them.
+
+| Setting | What `rl_bridge` does | Why it matters |
+|---|---|---|
+| `blind_yaw_feedback` | Zeroes channels 69 and 72 | The policy must not lean on inputs that read zero live |
+| `speed_scale` | Scales the published twist, not the commanded channel | At 0.6 the policy asks for 0.8 rad/s and gets 0.48, and cannot see the gap in a blinded channel |
+| `replan_period` | Plans a fresh route every second from the estimated pose | Each route re-anchors the carrots |
+
+Score a policy in the same configuration:
+
+```bash
+env -u PYTHONPATH python eval/regression.py policies/<p>.zip \
+    --blind --replan 1.0 --speed-scale 1.0
+```
 
 ### Reward on truth, observation on the estimate
 

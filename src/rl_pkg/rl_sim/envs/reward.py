@@ -76,6 +76,12 @@ class RewardWeights:
             drive nose-first. Small, because vy_max of 0.02 already makes
             strafing nearly a no-op; this only stops the policy spending
             action range on it.
+        cruise_yaw: Penalty on the squared raw yaw action, scaled by forward
+            speed. Aimed at amplitude, which `jerk` cannot see: a slow swing
+            between the two yaw limits changes the action little per step.
+            Squared, so a wide swing costs far more than the small trims
+            that hold a straight line. Scaled by speed, so turning on the
+            spot stays free and `align` keeps paying for facing the route.
     """
 
     progress: float = 2.00
@@ -88,6 +94,7 @@ class RewardWeights:
     misalign: float = -0.10
     jerk: float = -0.015
     strafe: float = -0.005
+    cruise_yaw: float = 0.0
 
 
 #: The default coefficients, as a singleton so it is not rebuilt per call.
@@ -173,8 +180,8 @@ def step_reward(
         forward_speed: Measured forward velocity, m/s. Scales the clearance
             penalty, so standing still next to a wall is free.
         cross_track: Signed lateral offset from the route, metres.
-        twist: Twist applied this step, [vx, vy, wz]. Used for nothing but
-            reporting; the smoothness terms read the action instead.
+        twist: Twist applied this step, [vx, vy, wz]. Its forward speed
+            scales `cruise_yaw`; the other smoothness terms read the action.
         action: Raw policy output this step, each axis in -1..1.
         previous_action: Raw policy output the step before.
         bearing: Signed angle from the rover's nose to the route carrot
@@ -220,6 +227,10 @@ def step_reward(
 
     terms["jerk"] = weights.jerk * float(np.linalg.norm(action - previous_action))
     terms["strafe"] = weights.strafe * abs(float(action[1]))
+    # Forward speed as a fraction of the ceiling, so the weight is the cost
+    # of a full yaw action at full speed.
+    cruising = max(0.0, float(twist[0])) / MAX_FORWARD_SPEED
+    terms["cruise_yaw"] = weights.cruise_yaw * float(action[2]) ** 2 * cruising
 
     if reached:
         terms["success"] = weights.success

@@ -100,7 +100,7 @@ Full list with units in `config/rl_bridge.yaml`.
 |---|---|---|
 | `policy` | none | Path to an exported `.onnx`. Required. |
 | `control_rate` | 20.83 Hz | The simulator's 48 ms period. Changing it changes what channels 67 to 69 mean. |
-| `speed_scale` | 1.0 | Leash on the published twist. Scales output only, so the difference appears as slip in the measured channel. |
+| `speed_scale` | 1.0 | Leash on the published twist. Scales output only, so the difference appears as slip in the measured channel. The yaw part of that slip lands in a blinded channel, so only policies trained with `env.speed_scale` expect it. |
 | `blind_yaw_feedback` | true | See above. |
 | `sensor_timeout` | 0.30 s | Older than this holds the rover instead of driving on it. |
 | `depth` (launch arg) | true | Starts `pointcloud_to_laserscan` and fuses the ZED into the policy's scan, which is what it trained on. `false` runs laser-only. |
@@ -217,9 +217,9 @@ rather than indistinguishable from laser-only.
 |---|---|---|
 | Depth never run live | The fused path is wired and verified against a synthetic cloud, but has never seen the real ZED. | Launch with `depth:=false` to fall back to laser-only |
 | No obstacle avoidance | tracker_v1 follows the planned route and does not dodge. Replacing its whole scan with noise costs it nothing measurable. | The fallback is not optional behind it |
-| Residual weave | 2.43 wz sign reversals/s with blinding on, against a 1.5 gate | Unsolved; see the policy notes |
-| Replanning is new to it | The simulator plans once per episode, so channel 66 only ever falls. Here a route arrives every second and that value can step. | Raise `replan_period` if it shows |
-| Sensing latency | 230 ms measured on hardware against the 1 to 5 step delay trained | Unmeasured live |
+| Weave on the ground | tracker_v1 swings between its yaw limits, up to 58 degrees per half-cycle at `speed_scale` 0.6 | Retraining with the yaw delay, leash and replanning modelled; see `rl_sim` |
+| Replanning is new to tracker_v1 | It trained on one route per episode, so channel 66 only ever fell. Here a route arrives every second and that value can step. | Policies trained with `env.replan_period` see it in training |
+| Yaw latency | 264 ms measured live; tracker_v1 trained on 48 to 240 ms | Modelled as 192 to 336 ms for new runs |
 | It cannot see an override | While the joystick or e-stop holds the mux, this node keeps publishing and its commanded-twist channel claims a twist the wheels never got. The policy reads that as total slip, and resumes from a command the rover is not at. | A supervisor comparing `/cmd_vel_rl` against `/cmd_vel` would close it |
 | No supervisor | Nothing demotes to Nav2 on loss of progress or a scan floor | Not built |
 

@@ -71,6 +71,31 @@ def test_measured_latency_is_within_the_configured_range() -> None:
     assert hi * 0.048 >= 0.230  # reaches up past the correlation lag
 
 
+def test_each_axis_keeps_its_own_delay() -> None:
+    d = CommandDelay((1, 1, 3))
+    issued = [np.array([float(i), 0.0, float(i)]) for i in range(1, 6)]
+    seen = [d.push(c) for c in issued]
+    assert [s[0] for s in seen] == [0.0, 1.0, 2.0, 3.0, 4.0]
+    assert [s[2] for s in seen] == [0.0, 0.0, 0.0, 1.0, 2.0]
+
+
+def test_delay_count_must_match_the_width() -> None:
+    with pytest.raises(ValueError, match="expected 3 delays"):
+        CommandDelay((1, 2))
+
+
+def test_yaw_delay_brackets_the_live_measurement() -> None:
+    """Yaw lagged 264 ms on the live RL run, p10 252 and p90 288."""
+    lo, hi = HardwareModel().yaw_delay_steps
+    assert lo * 0.048 <= 0.252
+    assert hi * 0.048 >= 0.288
+
+
+def test_yaw_delay_range_is_validated() -> None:
+    with pytest.raises(ValueError, match="yaw_delay_steps"):
+        HardwareModel(yaw_delay_steps=(5, 2))
+
+
 # ------------------------------------------------------------------ twist ---
 
 

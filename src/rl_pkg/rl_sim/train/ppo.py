@@ -90,6 +90,8 @@ def make_env(cfg: dict[str, Any], scenario_name: str, seed: int):
             mass_randomisation=float(env_cfg["mass_randomisation"]),
             weights=weights,
             blind_yaw_feedback=bool(env_cfg.get("blind_yaw_feedback", False)),
+            speed_scale=tuple(env_cfg.get("speed_scale", (1.0, 1.0))),
+            replan_period=env_cfg.get("replan_period"),
             seed=seed,
         )
 

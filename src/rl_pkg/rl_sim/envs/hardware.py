@@ -11,6 +11,7 @@ The measurements, for the record:
 |---------------------------------|-----------------------------------|
 | cmd_vel -> odometry lag, vx     | 230 ms (r = 0.98-1.00, 9 runs)    |
 | cmd_vel -> odometry lag, wz     | 300 ms                            |
+| cmd_vel_rl -> odometry delay, wz | 264 ms, p10 252, p90 288 (RL run) |
 | dead time to 25% of a step, vx  | 160 ms median, p10 41, p90 263    |
 | settled twist noise sd          | 0.0009, 0.0022, 0.0037            |
 | steady-state tracking odom/cmd  | 1.04                              |
@@ -24,6 +25,7 @@ Imports nothing from ROS or MuJoCo.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -45,8 +47,15 @@ class HardwareModel:
     others. Each episode draws once from these.
 
     Attributes:
-        delay_steps: Inclusive range of control periods of dead time. The
-            measured vx dead time of 41 to 263 ms is 1 to 5 periods at 48 ms.
+        delay_steps: Inclusive range of control periods of dead time on the
+            linear axes. The measured vx dead time of 41 to 263 ms is 1 to 5
+            periods at 48 ms.
+        yaw_delay_steps: The same for wz, which lags further: a delay fitted
+            to the live RL run put yaw at 264 ms (p10 252, p90 288) against
+            180 ms for vx. 4 to 7 periods is 192 to 336 ms. The heading loop
+            closes through this lag, so training on the linear range left
+            the policy steering with about half the delay it meets on the
+            ground.
         twist_noise_sd: Per-axis noise on the reported twist.
         tracking_scale: Range for the odometry's steady-state gain.
         spike_probability: Chance per sample of an EKF impulse starting.
@@ -71,6 +80,7 @@ class HardwareModel:
     """
 
     delay_steps: tuple[int, int] = (1, 5)
+    yaw_delay_steps: tuple[int, int] = (4, 7)
     twist_noise_sd: tuple[float, float, float] = TWIST_NOISE_SD
     tracking_scale: tuple[float, float] = (1.00, 1.08)
     spike_probability: float = 5e-4
@@ -83,8 +93,10 @@ class HardwareModel:
     pose_jump_duration: tuple[float, float] = (0.5, 5.0)
 
     def __post_init__(self) -> None:
-        if self.delay_steps[0] < 0 or self.delay_steps[1] < self.delay_steps[0]:
-            raise ValueError("delay_steps must be a non-negative ascending range")
+        for name in ("delay_steps", "yaw_delay_steps"):
+            lo, hi = getattr(self, name)
+            if lo < 0 or hi < lo:
+                raise ValueError(f"{name} must be a non-negative ascending range")
         if not 0.0 <= self.spike_probability <= 1.0:
             raise ValueError("spike_probability must be a probability")
         if not 0.0 < self.spike_decay < 1.0:
@@ -92,38 +104,46 @@ class HardwareModel:
 
 
 class CommandDelay:
-    """Holds commands back by a whole number of control periods.
+    """Holds commands back by a whole number of control periods, per axis.
 
-    The rover's 160 to 230 ms of dead time is transport delay through serial,
+    The rover's 160 to 300 ms of dead time is transport delay through serial,
     the RoboClaw PID and the EKF. A delay line reproduces that; a first-order
     lag does not, because dead time has no response at all for its duration.
     """
 
-    def __init__(self, steps: int, width: int = 3) -> None:
+    def __init__(self, steps: int | Sequence[int], width: int = 3) -> None:
         """Initialise an empty delay line.
 
         Args:
-            steps: Control periods of delay. Zero passes commands straight
-                through.
+            steps: Control periods of delay, one per axis, or a single value
+                for every axis. Zero passes that axis straight through.
             width: Length of each command vector.
 
         Raises:
-            ValueError: If `steps` is negative.
+            ValueError: If any delay is negative, or `steps` does not match
+                `width`.
         """
-        if steps < 0:
+        per_axis = (
+            [int(steps)] * width
+            if isinstance(steps, int | np.integer)
+            else [int(s) for s in steps]
+        )
+        if len(per_axis) != width:
+            raise ValueError(f"expected {width} delays, got {len(per_axis)}")
+        if any(s < 0 for s in per_axis):
             raise ValueError("steps must not be negative")
-        self._steps = steps
+        self._steps = tuple(per_axis)
         self._width = width
         self.reset()
 
     @property
-    def steps(self) -> int:
-        """Control periods of delay applied."""
+    def steps(self) -> tuple[int, ...]:
+        """Control periods of delay applied, per axis."""
         return self._steps
 
     def reset(self) -> None:
         """Clear the line, as if the rover had been stationary."""
-        self._queue = [np.zeros(self._width) for _ in range(self._steps)]
+        self._history = [np.zeros(self._width) for _ in range(max(self._steps))]
 
     def push(self, command: np.ndarray) -> np.ndarray:
         """Submit a command and get the one that now takes effect.
@@ -132,13 +152,15 @@ class CommandDelay:
             command: The new command.
 
         Returns:
-            The command issued `steps` periods ago, or `command` itself when
-            `steps` is zero.
+            Per axis, the value issued that axis's delay periods ago.
         """
-        if self._steps == 0:
-            return np.asarray(command, dtype=np.float64).copy()
-        self._queue.append(np.asarray(command, dtype=np.float64).copy())
-        return self._queue.pop(0)
+        self._history.append(np.asarray(command, dtype=np.float64).copy())
+        # history[-1] is this command, history[-1 - k] the one k periods ago.
+        out = np.array(
+            [self._history[-1 - k][axis] for axis, k in enumerate(self._steps)]
+        )
+        del self._history[: len(self._history) - max(self._steps) - 1]
+        return out
 
 
 class TwistEstimator:

@@ -81,7 +81,9 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
     to exploit localisation error.
 
     Action is [vx, vy, wz] in -1..1, scaled to the rover's real envelope, then
-    rate limited and held back by the measured transport delay.
+    rate limited, scaled by the deployment leash and held back by the measured
+    transport delay, in that order, which is the order rl_bridge and the
+    rover apply them.
     """
 
     metadata: ClassVar[dict[str, list[str]]] = {"render_modes": []}
@@ -93,6 +95,9 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         limits: VelocityLimits | None = None,
         weights: RewardWeights | None = None,
         blind_yaw_feedback: bool = False,
+        speed_scale: tuple[float, float] = (1.0, 1.0),
+        replan_period: float | None = None,
+        replan_deviation: float = 1.0,
         decimation: int = DEFAULT_DECIMATION,
         mass_randomisation: float = 0.3,
         hardware: HardwareModel | None = None,
@@ -110,6 +115,16 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
                 because every banked score in eval/regression.py was
                 measured without it; set it True to train and score the
                 configuration that actually deploys.
+            speed_scale: Range for rl_bridge's `speed_scale`, drawn once per
+                episode. It scales the twist the wheels receive but not the
+                commanded-twist channel, so on the robot the policy asks for
+                one yaw rate and gets less. (1.0, 1.0) is no leash.
+            replan_period: Seconds between routes, planned from the
+                ESTIMATED pose as rl_bridge does. None plans once per
+                episode, which is what every banked score was measured with.
+            replan_deviation: Offset from the route, metres, that triggers a
+                replan before the period is up. Used only with
+                `replan_period`.
             decimation: Physics steps per control step.
             mass_randomisation: Fractional spread applied to body mass each
                 reset. The model's mass is an estimate, so this converts that
@@ -123,6 +138,10 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         """
         if decimation < 1:
             raise ValueError("decimation must be at least 1")
+        if not 0.0 < speed_scale[0] <= speed_scale[1]:
+            raise ValueError("speed_scale must be a positive ascending range")
+        if replan_period is not None and replan_period <= 0.0:
+            raise ValueError("replan_period must be positive")
 
         self._scenario = scenario or scenarios.Scenario()
         self._spec = lidar_spec or LidarSpec()
@@ -131,6 +150,9 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         # Matched to the robot when set: the policy is otherwise fitted to
         # two inputs rl_bridge forces to zero before every inference.
         self._blinded = YAW_FEEDBACK_CHANNELS if blind_yaw_feedback else ()
+        self._speed_range = speed_scale
+        self._replan_period = replan_period
+        self._replan_deviation = replan_deviation
         self._decimation = decimation
         self._mass_randomisation = mass_randomisation
         self._hardware = hardware or HardwareModel()
@@ -177,7 +199,8 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
 
         self._dt = self._model.opt.timestep * decimation
         self._rate = RateLimiter(self._limits, self._dt)
-        self._delay = CommandDelay(self._hardware.delay_steps[0])
+        self._delay = CommandDelay(self._draw_delay())
+        self._speed_scale = 1.0
         self._twist_estimator = TwistEstimator(
             self._hardware,
             np.abs(np.asarray(self._limits.max_velocity)),
@@ -190,6 +213,13 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         self._measured_twist = np.zeros(3)
         self._route: list[Pose2D] = []
         self._route_length = 0.0
+        self._planner: scenarios.GridPlanner | None = None
+        self._route_at = 0.0
+        # The previous step's inputs, kept so a replan can re-score the
+        # step's starting point against the route that replaced it.
+        self._last_truth = np.zeros(3)
+        self._last_estimate = np.zeros(3)
+        self._last_ranges = np.zeros(self._spec.beams)
         self._previous_remaining = 0.0
         self._previous_action = np.zeros(3)
         self._elapsed = 0.0
@@ -218,6 +248,59 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         self.observation_space = spaces.Box(
             -1.0, 1.0, (self._contract.dim,), dtype=np.float32
         )
+
+    def _draw_delay(self) -> tuple[int, int, int]:
+        """Draw this episode's transport delay, [vx, vy, wz] in periods.
+
+        Redrawn per episode: a policy tuned to one latency will not survive
+        the spread measured on hardware. Yaw has its own, longer range.
+        """
+        lo, hi = self._hardware.delay_steps
+        linear = int(self._rng.integers(lo, hi + 1))
+        lo, hi = self._hardware.yaw_delay_steps
+        return (linear, linear, int(self._rng.integers(lo, hi + 1)))
+
+    def _replan(self, estimated: np.ndarray) -> None:
+        """Replace the route with one from the estimated pose, if one is due.
+
+        rl_bridge asks Nav2 for a fresh route every `replan_period` seconds,
+        or sooner once the rover strays `replan_deviation` from it, always
+        from the pose localisation reports. Each new route re-anchors the
+        carrots, which the policy otherwise never sees during training.
+
+        The step's starting point is re-scored on the new route, so progress
+        and alignment for this step compare like with like rather than
+        paying out for the route changing underneath the rover.
+
+        Args:
+            estimated: The pose localisation reports after this step.
+        """
+        if self._replan_period is None or self._planner is None:
+            return
+        offset = project(self._route, float(estimated[0]), float(estimated[1])).offset
+        due = self._elapsed - self._route_at >= self._replan_period
+        if not due and abs(offset) <= self._replan_deviation:
+            return
+        self._route_at = self._elapsed
+        try:
+            route = self._planner.plan(estimated[:2], self._goal)
+        except RuntimeError:
+            # The bridge keeps driving the old route when the planner
+            # refuses, and so does this.
+            return
+        self._route = route
+        self._route_length = route_length(route)
+        before = project(route, float(self._last_truth[0]), float(self._last_truth[1]))
+        self._previous_remaining = max(0.0, self._route_length - before.arc)
+        self._carrot_bearing = assemble(
+            self._contract,
+            self._last_ranges,
+            self._last_estimate,
+            route,
+            self._route_length,
+            self._rate.current,
+            self._measured_twist,
+        ).carrot_bearing
 
     def _place_obstacles(self, layout: tuple[scenarios.Obstacle, ...]) -> None:
         """Move this episode's obstacles without recompiling the model.
@@ -498,6 +581,8 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         # rather than train on an impossible one.
         self._route = planner.plan(start, self._goal)
         self._route_length = route_length(self._route)
+        self._planner = planner
+        self._route_at = 0.0
 
         # The slides are world axes, so a start pose is written directly.
         self._data.qpos[self._adr["hinge_z"]] = self._rng.uniform(-np.pi, np.pi)
@@ -505,15 +590,8 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         self._data.qpos[self._adr["slide_y"]] = start[1]
         self._data.qvel[:] = 0.0
         self._rate.reset()
-        # Transport delay is redrawn per episode: a policy tuned to one
-        # latency will not survive the spread measured on hardware.
-        self._delay = CommandDelay(
-            int(
-                self._rng.integers(
-                    self._hardware.delay_steps[0], self._hardware.delay_steps[1] + 1
-                )
-            )
-        )
+        self._delay = CommandDelay(self._draw_delay())
+        self._speed_scale = float(self._rng.uniform(*self._speed_range))
         self._twist_estimator.reset()
         self._pose_estimator.reset()
         self._measured_twist = np.zeros(3)
@@ -523,12 +601,20 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
 
         arc = project(self._route, float(start[0]), float(start[1])).arc
         self._previous_remaining = max(0.0, self._route_length - arc)
-        estimated = self._pose_estimator.estimate(self._true_pose())
-        return self._observe(self._sense(), estimated), {
+        truth = self._true_pose()
+        estimated = self._pose_estimator.estimate(truth)
+        ranges = self._sense()
+        self._last_truth, self._last_estimate, self._last_ranges = (
+            truth,
+            estimated,
+            ranges,
+        )
+        return self._observe(ranges, estimated), {
             "goal": self._goal.copy(),
             "route_length": self._route_length,
             "delay_steps": self._delay.steps,
             "tracking_scale": self._twist_estimator.scale,
+            "speed_scale": self._speed_scale,
         }
 
     def step(
@@ -546,10 +632,13 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         # the command crosses serial and the RoboClaw PID, which is the delay.
         clipped = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
         twist = self._rate.step(scale_action(clipped, self._limits))
-        # Rate limiting and the transport delay both act on the BODY command,
-        # as they do on the real rover; only the final actuator write is in
-        # world axes, because that is the frame the slides move in.
-        self._data.ctrl[:] = self._to_world(self._delay.push(twist))
+        # Rate limiting, the leash and the transport delay all act on the
+        # BODY command, as they do on the real rover; only the final actuator
+        # write is in world axes, because that is the frame the slides move
+        # in. The leash is applied after the limiter, as rl_bridge does, so
+        # the commanded channel keeps the unscaled twist.
+        sent = self._delay.push(twist * self._speed_scale)
+        self._data.ctrl[:] = self._to_world(sent)
 
         collided = False
         for _ in range(self._decimation):
@@ -568,6 +657,7 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         distance = float(np.linalg.norm(self._goal - truth[:2]))
         ranges = self._sense()
         nearest = float(ranges.min())
+        self._replan(estimated)
         ahead = forward_clearance(ranges, self._spec)
         reached = distance <= self._scenario.goal_tolerance
 
@@ -608,6 +698,11 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
 
         self._previous_remaining = left
         self._previous_action = clipped
+        self._last_truth, self._last_estimate, self._last_ranges = (
+            truth,
+            estimated,
+            ranges,
+        )
         truncated = self._elapsed >= self._scenario.time_limit
 
         info: dict[str, Any] = {

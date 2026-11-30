@@ -104,6 +104,10 @@ class GridPlanner:
             ),
             shape=(self._n, self._n),
         ).tocsr()
+        # The last search tree, keyed by its goal node. Every route to one
+        # goal reads off the same tree, so replanning from a new start costs
+        # a walk back to the goal instead of another Dijkstra.
+        self._tree: tuple[int, np.ndarray] | None = None
 
     @property
     def traversable(self) -> np.ndarray:
@@ -150,9 +154,12 @@ class GridPlanner:
 
         # Searched FROM the goal, so predecessors point along the direction of
         # travel and the route is read off by walking from the start.
-        _, predecessors = dijkstra(
-            self._graph, directed=False, indices=source, return_predecessors=True
-        )
+        if self._tree is None or self._tree[0] != source:
+            _, tree = dijkstra(
+                self._graph, directed=False, indices=source, return_predecessors=True
+            )
+            self._tree = (source, tree)
+        predecessors = self._tree[1]
         if predecessors[target] < 0:
             raise RuntimeError("goal is unreachable from the start")
 

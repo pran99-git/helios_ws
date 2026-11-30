@@ -55,6 +55,15 @@ env:
   # forces to zero, which is the mismatch behind the residual weave: the
   # unblinded policy reverses yaw 3.74 times a second, the blinded one 2.43.
   blind_yaw_feedback: true
+  # rl_bridge's speed_scale leash, drawn per episode. It scales what the
+  # wheels get, not what the policy believes it asked for, so at 0.6 the
+  # policy commands 0.8 rad/s of yaw and receives 0.48. Never seen in
+  # training, that shortfall held the yaw saturated and drove the wide
+  # swing measured on the ground.
+  speed_scale: [0.6, 1.0]    # fraction of the published twist, low and high
+  # Seconds between routes, planned from the estimated pose like rl_bridge
+  # does; null plans once per episode. Matches rl_bridge's replan_period.
+  replan_period: 1.0         # s
 
 # Any subset of envs/reward.py's RewardWeights; omitted fields keep their
 # defaults. Set here rather than in the source so the run folder's copy of
@@ -66,6 +75,17 @@ reward:
   # penalty costs 8.7% of the progress a full-speed step earns, which has
   # not been enough to deter that. Sweep this first.
   jerk: -0.06
+  # Penalty on the squared yaw action at full forward speed; zero when
+  # turning on the spot. Targets the weave's amplitude, which jerk misses:
+  # on the ground the policy swung between the two yaw limits, a slow wave
+  # whose step-to-step change is small. At -0.02 a full-scale swing at full
+  # speed costs about half the progress a step earns; holding a straight
+  # line with small trims costs almost nothing.
+  cruise_yaw: -0.02
+  # Lateral offset penalty per metre. -0.25 bought tracker_v1 its 4 cm of
+  # cross-track; sweep -0.12 against it, since precision and weave pull
+  # against each other.
+  cross_track: -0.25
 
 ppo:
   # Rollout length PER ENV. 512 x 12 envs is a 6144-step batch, which is

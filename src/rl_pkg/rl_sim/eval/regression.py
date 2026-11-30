@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -54,9 +55,24 @@ LAB_MAP = (
 )
 
 
-def score(policy, scenario: scenarios.Scenario, episodes: int) -> tuple[int, float]:
-    """Run a policy and report its wins and mean cross-track."""
-    env = RoverEnv(scenario=scenario, seed=0)
+def score(
+    policy,
+    scenario: scenarios.Scenario,
+    episodes: int,
+    options: dict[str, Any] | None = None,
+) -> tuple[int, float]:
+    """Run a policy and report its wins and mean cross-track.
+
+    Args:
+        policy: Anything with SB3's `predict`.
+        scenario: What to run it on.
+        episodes: Episodes to run.
+        options: Extra RoverEnv arguments, for the deployed configuration.
+
+    Returns:
+        Wins, and mean absolute cross-track in metres.
+    """
+    env = RoverEnv(scenario=scenario, seed=0, **(options or {}))
     wins, offsets = 0, []
     for episode in range(episodes):
         obs, _info = env.reset(seed=9000 + episode)
@@ -117,7 +133,7 @@ WEAVE_RMS_LIMIT: float = 0.14
 
 
 def weave(
-    policy, episodes: int = 12, blind_yaw_feedback: bool = False
+    policy, episodes: int = 12, options: dict[str, Any] | None = None
 ) -> tuple[float, float]:
     """Yaw reversal rate and RMS on open_room, start transient excluded.
 
@@ -128,17 +144,17 @@ def weave(
     Args:
         policy: Anything with SB3's `predict`.
         episodes: Episodes to average over.
-        blind_yaw_feedback: Score the configuration rl_bridge deploys, which
-            zeroes the two yaw-feedback channels. Off by default because the
-            banked floors were measured without it.
+        options: Extra RoverEnv arguments, for the deployed configuration.
+            None scores the configuration the banked floors were measured
+            in.
 
     Returns:
         Reversals per second, and wz RMS in rad/s.
     """
     env = RoverEnv(
         scenario=next(s for s in scenarios.SUITE if s.name == "open_room"),
-        blind_yaw_feedback=blind_yaw_feedback,
         seed=0,
+        **(options or {}),
     )
     rates = []
     for episode in range(episodes):
@@ -165,11 +181,30 @@ def main() -> int:
     ap.add_argument(
         "--blind",
         action="store_true",
-        help="score the configuration rl_bridge deploys, with the two "
-        "yaw-feedback channels zeroed; the banked floors were measured "
-        "without it, so use it on BOTH policies when comparing",
+        help="zero the two yaw-feedback channels, as rl_bridge does",
+    )
+    ap.add_argument(
+        "--replan",
+        type=float,
+        default=None,
+        metavar="SECONDS",
+        help="replan from the estimated pose this often, as rl_bridge does",
+    )
+    ap.add_argument(
+        "--speed-scale",
+        type=float,
+        default=1.0,
+        help="rl_bridge's speed_scale leash; the weave is in delivered rad/s, "
+        "so compare policies at the SAME value",
     )
     args = ap.parse_args()
+    # The banked floors were measured with none of these, so a comparison
+    # between policies is only fair with the same flags on both.
+    options: dict[str, Any] = {
+        "blind_yaw_feedback": args.blind,
+        "replan_period": args.replan,
+        "speed_scale": (args.speed_scale, args.speed_scale),
+    }
 
     from stable_baselines3 import PPO
 
@@ -206,7 +241,7 @@ def main() -> int:
     )
     failed = []
     for name, scenario in cases.items():
-        wins, offset = score(model, scenario, args.episodes)
+        wins, offset = score(model, scenario, args.episodes, options)
         rate = wins / args.episodes
         low, high = wilson(wins, args.episodes)
         # Fails only on a shortfall the episode count can actually support:
@@ -220,7 +255,7 @@ def main() -> int:
             f"{100 * BASELINE[name]:6.0f}% "
             f"{offset:8.3f}   {'ok' if ok else 'REGRESSED'}"
         )
-    reversals, wz_rms = weave(model, blind_yaw_feedback=args.blind)
+    reversals, wz_rms = weave(model, options=options)
     ok = reversals <= WEAVE_LIMIT and wz_rms <= WEAVE_RMS_LIMIT
     failed += [] if ok else ["weave"]
     # No interval on this one: it is a mean over thousands of control steps,

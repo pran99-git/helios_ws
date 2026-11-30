@@ -193,6 +193,34 @@ def test_strafing_costs_more_than_driving_forward() -> None:
     assert forward["strafe"] == pytest.approx(0.0)
 
 
+CRUISE = RewardWeights(cruise_yaw=-0.02)
+FULL_SPEED = np.array([MAX_FORWARD_SPEED, 0.0, 0.0])
+
+
+def test_cruise_yaw_is_free_when_turning_on_the_spot() -> None:
+    _, terms = _reward(twist=STILL, action=np.array([0.0, 0.0, 1.0]), weights=CRUISE)
+    assert terms["cruise_yaw"] == pytest.approx(0.0)
+
+
+def test_cruise_yaw_costs_its_weight_at_full_speed_and_full_yaw() -> None:
+    _, terms = _reward(
+        twist=FULL_SPEED, action=np.array([1.0, 0.0, -1.0]), weights=CRUISE
+    )
+    assert terms["cruise_yaw"] == pytest.approx(-0.02)
+
+
+def test_cruise_yaw_punishes_a_wide_swing_more_than_small_trims() -> None:
+    """Squared: one step at full yaw costs more than four at a quarter."""
+    _, wide = _reward(twist=FULL_SPEED, action=np.array([1, 0, 1.0]), weights=CRUISE)
+    _, trim = _reward(twist=FULL_SPEED, action=np.array([1, 0, 0.25]), weights=CRUISE)
+    assert wide["cruise_yaw"] < 4 * trim["cruise_yaw"]
+
+
+def test_cruise_yaw_is_off_by_default() -> None:
+    _, terms = _reward(twist=FULL_SPEED, action=np.array([1.0, 0.0, 1.0]))
+    assert terms["cruise_yaw"] == pytest.approx(0.0)
+
+
 def test_total_is_the_sum_of_terms() -> None:
     total, terms = _reward(
         previous_distance=3.0,
