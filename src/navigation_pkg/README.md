@@ -222,9 +222,11 @@ first, then mirror it here.
 |---|---|---|
 | `footprint` | 0.38 x 0.38 m square | Wheels reach x = ±0.186, y = ±0.1875 |
 | `inflation_radius` | 0.45 m | ~1.7x the 0.27 m circumscribed radius |
-| `vx_max` / `wz_max` | 0.40 m/s, 0.80 rad/s | Matches `roboclaw.yaml` ceilings |
-| `vy_max` / `vx_min` | 0.10 m/s, -0.15 m/s | Deliberately below the hardware ceiling: strafe is a correction axis, reverse is for extraction |
+| `vx_max` / `wz_max` | 0.35 m/s, 0.80 rad/s | At or below `roboclaw.yaml`'s 0.40 m/s; Nav2 is the cautious fallback under `rl_bridge` |
+| `vy_max` / `vx_min` | 0.15 m/s, 0.0 m/s | Strafe is a correction axis; no reverse while following a path, `BackUp` handles dead ends |
+| Smoother `min_velocity` vx | -0.20 m/s | Room for `BackUp` at 0.15 m/s, nothing more |
 | `max_accel` | 0.80 m/s² | `drive_accel` 5000 counts/s² is ~0.98 m/s² |
+| `max_decel` | -0.65 m/s² | At least MPPI's `ax_min` of -0.60, so the smoother never brakes later than planned; `rl_bridge` brakes at the same rate |
 | `resolution` | 0.05 m/cell | Matches `slam_toolbox.yaml` |
 | `always_send_full_costmap` | `true` (local) | Nav2's default sends the full grid once and only increments after, so a node subscribing later gets nothing at all |
 

@@ -188,10 +188,10 @@ walks. The cost is that training depends on a ROS package's source layout.
 That coupling lives only in `envs/route.py`, and `test_route.py` fails loudly
 if the path moves or ROS leaks into those files.
 
-## Hardware realism, all of it measured
+## Hardware realism
 
-Nothing in `envs/hardware.py` is a guess. Every constant came out of the 11
-bags in `datasets/vla_runs/`:
+Everything in `envs/hardware.py` came out of the 11 bags in
+`datasets/vla_runs/`, except the two estimates listed after this table:
 
 | Quantity | Measured | How |
 |---|---|---|
@@ -206,6 +206,14 @@ bags in `datasets/vla_runs/`:
 | Spike decay | 0.79 per 33 ms sample | 8.63 → 7.11 → 5.92 … |
 | `map→odom` correction | 12 mm median every 0.27 s | 2,029 jumps |
 | Worst `map→odom` jump | **6.14 m** | AMCL converging confidently wrong |
+
+Two randomisations are estimates, not measurements, and are labelled so in
+the code:
+
+| Quantity | Range | Source |
+|---|---|---|
+| Wheel slip, fraction of the command delivered | vx 0.95-1.00, vy 0.70-1.00, wz 0.90-1.00, drawn per episode | Typical mecanum roller slip; sideways loses most |
+| Lidar range noise | sd 0.02 m per beam | UST-10LX datasheet, ±40 mm |
 
 The simulator reproduces the **observation**, never the pipeline. There is no
 EKF in sim: `TwistEstimator` reproduces its output characteristics instead,
@@ -359,16 +367,38 @@ cd src/rl_pkg/rl_sim
 env -u PYTHONPATH ../../../.venvs/rl_train/bin/python train/ppo.py \
     --name smoke --timesteps 40000
 
-# the real thing, about an hour
+# the real thing, about 35 minutes
 env -u PYTHONPATH ../../../.venvs/rl_train/bin/python train/ppo.py
 
 # watch it, from another terminal
 ../../../.venvs/rl_train/bin/tensorboard --logdir runs/
 ```
 
+Training is a single run from scratch with the config as committed:
+
+```bash
+env -u PYTHONPATH ../../../.venvs/rl_train/bin/python train/ppo.py --name tracker
+```
+
+`--init <zip>` continues from an earlier policy's weights, for fine-tuning
+with a changed reward via `--set`. The rotate-in-place penalty
+(`reward.misalign`) stays off: charged at -0.25 the policy keeps full speed
+and swings wide of bends instead of rotating, which collides in tight rooms.
+
+Three of the 12 workers drive Nav2's `depot` map instead of the training
+room (`run.long_route_*` in the config). Its routes run past 14 m, the length
+at which the remaining-route input saturates, so "far from the goal" is
+trained rather than met for the first time on a big map.
+
+Check training health in `runs/<run>/progress.csv`: `train/explained_variance`
+should climb toward 0.8 and `train/approx_kl` stay near 0.01 to 0.03. A
+collapse to standing still shows as success stuck at zero long before the
+run ends. `health/vx_below_min` is the share of forward actions below -1,
+which all clip to standstill; it should fall as training goes on.
+
 Everything lands in `runs/<name>_<timestamp>/`, which is gitignored: the exact
-config used, periodic checkpoints, the best model by eval reward, tensorboard
-logs, and `final.zip`. Ctrl-C saves before exiting.
+config used (including any `--init` source), periodic checkpoints, the best
+model by eval reward, tensorboard logs, `progress.csv`, and `final.zip`. Ctrl-C saves before exiting.
 
 Hyperparameters live in `train/config/rover_ppo.yaml`, one commented line each.
 `envs/reward.py` is the file to iterate on first; on a task this simple the
@@ -419,7 +449,7 @@ Export the actor, which checks itself against the original `.zip`:
 ```bash
 cd rl_sim
 env -u PYTHONPATH ../../../.venvs/rl_train/bin/python \
-    tools/export_onnx.py policies/tracker_v1.zip
+    tools/export_onnx.py policies/<policy>.zip
 ```
 
 It drives the simulator with the `.zip` and replays every observation through
@@ -431,8 +461,13 @@ and the known gaps; `launch_helios.md` has the full stack order.
 
 ```bash
 ros2 launch rl_bridge rl_bridge.launch.py \
-    policy:=$PWD/rl_sim/policies/tracker_v1.onnx speed_scale:=0.6
+    policy:=$PWD/rl_sim/policies/<policy>.onnx speed_scale:=0.6
 ```
+
+`tracker_v1` and `tracker_v2` were trained in an older velocity envelope
+(vy ±0.02 m/s, braking -0.50 m/s²) and must not be deployed: under the
+current one their strafe is 7.5x larger and their inputs rescale. Use a policy
+trained since.
 
 The policy is a 73 to 3 MLP, so inference measures **0.05 ms** per call
 against a 48 ms control period. The GPU stays free for the ZED.

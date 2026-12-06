@@ -49,6 +49,10 @@ FORWARD_SECTOR: float = np.deg2rad(40.0)
 #: came back as 65.533 m, never zero, so min-pooling a real scan is safe.
 UST10LX_DROPOUT: float = 0.0184
 
+#: Gaussian range noise per beam, metres. From the UST-10LX datasheet
+#: accuracy of +/-40 mm taken as two standard deviations; not measured.
+UST10LX_RANGE_SD: float = 0.02
+
 #: ZED 2i depth, from navigation_pkg's costmap config. The height band is
 #: relative to the floor: below 0.036 m is the floor itself, above 0.50 m
 #: passes over the rover.
@@ -328,6 +332,28 @@ def apply_dropout(
     out = ranges.copy()
     out[rng.random(len(out)) < rate] = max_range
     return out
+
+
+def apply_range_noise(
+    ranges: np.ndarray,
+    sd: float,
+    max_range: float,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Add Gaussian error to every beam, kept inside the sensor's range.
+
+    Args:
+        ranges: Ranges in metres.
+        sd: Standard deviation of the error, metres.
+        max_range: Upper bound a beam can report.
+        rng: Source of randomness.
+
+    Returns:
+        A noisy copy.
+    """
+    if sd <= 0.0:
+        return ranges
+    return np.clip(ranges + rng.normal(0.0, sd, len(ranges)), 0.0, max_range)
 
 
 def forward_clearance(ranges: np.ndarray, spec: LidarSpec) -> float:

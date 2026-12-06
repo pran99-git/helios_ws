@@ -22,6 +22,12 @@ run:
   # never survives long enough to discover that reaching goals pays. Train
   # here, evaluate on a map.
   scenario: "sparse"
+  # Workers that drive a large map instead, so routes longer than the 14 m
+  # that saturates the remaining-route channel occur in training. 0 disables.
+  long_route_envs: 3                  # of n_envs
+  long_route_map: /opt/ros/jazzy/share/nav2_bringup/maps/depot.yaml  # 30 x 15 m warehouse floor
+  long_route_min_goal: 8.0            # shortest start-to-goal distance, m
+  long_route_time_limit: 120.0        # episode cap, s; 30 m at 0.35 m/s is 86 s
   # GPU, despite the policy being two 256-unit layers. Measured end to end on
   # this Orin: 552 fps on cpu against 1,182 on cuda. The usual advice to keep
   # a small MLP on the CPU assumes a discrete card across PCIe; here the
@@ -51,16 +57,13 @@ env:
   lidar_beams: 60            # downsampled from the UST-10LX's ~1081
   mass_randomisation: 0.3    # fraction, +-30% on body mass each reset
   # Zero the commanded and measured yaw-rate channels, as rl_bridge does on
-  # the robot. OFF trains a policy that leans on two inputs deployment then
-  # forces to zero, which is the mismatch behind the residual weave: the
-  # unblinded policy reverses yaw 3.74 times a second, the blinded one 2.43.
+  # the robot. Unblinded, the policy learns to react to its own yaw rate
+  # through the loop's lag, which sustains a weave.
   blind_yaw_feedback: true
-  # rl_bridge's speed_scale leash, drawn per episode. It scales what the
-  # wheels get, not what the policy believes it asked for, so at 0.6 the
-  # policy commands 0.8 rad/s of yaw and receives 0.48. Never seen in
-  # training, that shortfall held the yaw saturated and drove the wide
-  # swing measured on the ground.
-  speed_scale: [0.6, 1.0]    # fraction of the published twist, low and high
+  # rl_bridge's speed_scale leash, drawn per episode as a fraction of the
+  # published twist. Held at 1.0 so the policy learns the full envelope and
+  # the leash stays a deployment-only throttle.
+  speed_scale: [1.0, 1.0]    # fraction of the published twist, low and high
   # Seconds between routes, planned from the estimated pose like rl_bridge
   # does; null plans once per episode. OFF: with it on, PPO settles on
   # standing still and never reaches a goal, although a hand-written carrot
@@ -71,23 +74,30 @@ env:
 # defaults. Set here rather than in the source so the run folder's copy of
 # this file records what produced the policy.
 reward:
-  # Penalty per unit change in the RAW action, which is almost entirely a wz
-  # term: wz contributes 0.209 of the 0.224 mean step-to-step action change,
-  # and reverses sign on 16.7% of steps against vy's 0.2%. At -0.015 the
-  # penalty costs 8.7% of the progress a full-speed step earns, which has
-  # not been enough to deter that. Sweep this first.
-  jerk: -0.06
+  # Penalty per unit change in the RAW action, almost entirely a wz term.
+  # Kept light: heavier, it makes holding a stale command cheaper than
+  # starting a correction, and the rover drifts off the route into walls.
+  jerk: -0.03
   # Penalty on the squared yaw action at full forward speed; zero when
   # turning on the spot. Targets the weave's amplitude, which jerk misses:
-  # on the ground the policy swung between the two yaw limits, a slow wave
-  # whose step-to-step change is small. At -0.02 a full-scale swing at full
-  # speed costs about half the progress a step earns; holding a straight
-  # line with small trims costs almost nothing.
-  cruise_yaw: -0.02
-  # Lateral offset penalty per metre. -0.25 bought tracker_v1 its 4 cm of
-  # cross-track; sweep -0.12 against it, since precision and weave pull
-  # against each other.
-  cross_track: -0.25
+  # a slow swing between the two yaw limits changes the action little per
+  # step. At -0.04 a full-scale swing at full speed costs about what a step
+  # of progress earns; holding a straight line with small trims costs almost
+  # nothing.
+  cruise_yaw: -0.04
+  # Lateral offset penalty per metre. Precision and weave pull against each
+  # other; this pairs with the light jerk above to pull drift back early.
+  cross_track: -0.4
+  # Penalty on the squared lateral action; the weight is the cost of one
+  # step at the full +/-0.15 m/s. Strong enough that strafe stays a
+  # correction axis, as MPPI keeps it, instead of a way to steer.
+  strafe: -0.10
+  # Penalty per unit of forward action above the heading's allowance: full
+  # within 0.30 rad of the route, none past 0.50 rad (Nav2's shim threshold).
+  # Off. From random weights it makes never driving the cheapest policy, and
+  # at -0.25 on a trained policy it keeps full speed and swings wide of
+  # bends instead of rotating, which collides in tight rooms.
+  misalign: 0.0
 
 ppo:
   # Rollout length PER ENV. 512 x 12 envs is a 6144-step batch, which is

@@ -3,6 +3,8 @@
     env -u PYTHONPATH ../../../.venvs/rl_train/bin/python eval/play.py \
         runs/rover_ppo_20261111_220000/best/best_model.zip
 
+Add `--blind --speed-scale 0.6` to drive it as `rl_bridge` does on the rover.
+
 Training itself cannot be watched: it runs 12 subprocess workers, each with
 its own model and its own episode, so there is no single thing to look at.
 Watch a checkpoint instead. Checkpoints land every 250 k steps, so a run can
@@ -25,6 +27,7 @@ import argparse
 import os
 import sys
 import time
+from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
 
@@ -143,9 +146,13 @@ def build_env(args: argparse.Namespace) -> RoverEnv:
             next((s for s in scenarios.SUITE if s.name == args.scenario), None)
             or scenarios.Scenario()
         )
+    if args.time_limit is not None:
+        scenario = replace(scenario, time_limit=args.time_limit)
     return RoverEnv(
         scenario=scenario,
         lidar_spec=LidarSpec(beams=args.beams),
+        blind_yaw_feedback=args.blind,
+        speed_scale=(args.speed_scale, args.speed_scale),
         seed=args.seed,
     )
 
@@ -160,6 +167,23 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--episodes", type=int, default=5)
     ap.add_argument("--speed", type=float, default=1.0, help="x real time")
+    ap.add_argument(
+        "--time-limit",
+        type=float,
+        default=None,
+        help="episode cap in seconds; large maps need more than the default 60 s",
+    )
+    ap.add_argument(
+        "--blind",
+        action="store_true",
+        help="zero the two yaw-feedback channels, as rl_bridge does",
+    )
+    ap.add_argument(
+        "--speed-scale",
+        type=float,
+        default=1.0,
+        help="rl_bridge's speed_scale leash on the delivered twist, 0..1",
+    )
     ap.add_argument(
         "--camera", default="chase", help="model camera name, or -1 for free"
     )

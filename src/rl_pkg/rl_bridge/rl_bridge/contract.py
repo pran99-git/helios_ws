@@ -12,7 +12,7 @@ The layout, 73 values for the shipped 60-beam scan:
 
     [ 0 .. 59]  fused scan / max_range     1.0 is open space
     [60 .. 65]  route carrots              2 per lookahead, body frame
-    [66]        remaining route / diagonal
+    [66]        remaining route / 14 m     1.0 is 14 m or more
     [67 .. 69]  commanded twist / scale    what the smoother last emitted
     [70 .. 72]  measured twist / scale     from the EKF
 
@@ -87,15 +87,22 @@ class Observation(NamedTuple):
     carrot_bearing: float
 
 
+#: Route length at which the remaining-route channel reads 1.0, metres.
+#: Fixed, so the same distance reads the same in any map, including a SLAM
+#: map that grows during the run or none at all. Equal to the training
+#: rooms' diagonal. Beyond it every route reads 1.0, which says "far, keep
+#: following the carrots": the behaviour 40 m from a goal and 1 km from it
+#: should not differ.
+REMAINING_SCALE: float = 14.0
+
+
 @dataclass(frozen=True)
 class ObservationContract:
     """What a given policy's observation vector means.
 
     Attributes:
-        diagonal: Longest journey possible in this world, metres. Normalises
-            the remaining-route channel, so it must come from the same map
-            the policy will drive in: the live `/map` extent on the robot,
-            the compiled world's extent in the simulator.
+        remaining_scale: Route length that saturates the remaining-route
+            channel, metres.
         beams: Scan values in the vector.
         fov: Angular sweep those beams cover, radians.
         max_range: Range a beam reports where nothing is hit, metres.
@@ -103,7 +110,7 @@ class ObservationContract:
         limits: Velocity envelope the twist channels are normalised by.
     """
 
-    diagonal: float
+    remaining_scale: float = REMAINING_SCALE
     beams: int = SCAN_BEAMS
     fov: float = SCAN_FOV
     max_range: float = MAX_RANGE
@@ -111,8 +118,8 @@ class ObservationContract:
     limits: VelocityLimits = field(default_factory=VelocityLimits)
 
     def __post_init__(self) -> None:
-        if self.diagonal <= 0.0:
-            raise ValueError("diagonal must be positive")
+        if self.remaining_scale <= 0.0:
+            raise ValueError("remaining_scale must be positive")
         if self.beams < 2:
             raise ValueError("beams must be at least 2")
         if not self.lookaheads:
@@ -130,7 +137,11 @@ class ObservationContract:
 
 
 def scale_action(action: np.ndarray, limits: VelocityLimits) -> np.ndarray:
-    """Map a -1..1 action onto the rover's asymmetric velocity envelope.
+    """Map a -1..1 action linearly onto the rover's velocity envelope.
+
+    -1 is each axis's minimum and +1 its maximum, so vx spans standstill to
+    full speed across the whole range and every action value is a distinct
+    speed. vy and wz are symmetric, so for them this is plain `a * max`.
 
     Args:
         action: Policy output as [vx, vy, wz], clipped here rather than
@@ -141,11 +152,10 @@ def scale_action(action: np.ndarray, limits: VelocityLimits) -> np.ndarray:
         A twist in m/s and rad/s.
     """
     a = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
-    # Forward and reverse limits differ, so each side scales separately
-    # rather than by a single symmetric gain.
     hi = np.asarray(limits.max_velocity, dtype=np.float64)
     lo = np.asarray(limits.min_velocity, dtype=np.float64)
-    return np.where(a >= 0.0, a * hi, -a * lo)
+    # Affine map of -1..1 onto lo..hi: the midpoint plus a half-span per unit.
+    return (hi + lo) / 2.0 + a * (hi - lo) / 2.0
 
 
 def assemble(
@@ -206,7 +216,7 @@ def assemble(
         [
             scan,
             np.clip(carrots, -1.0, 1.0),
-            [min(left / contract.diagonal, 1.0)],
+            [min(left / contract.remaining_scale, 1.0)],
             np.asarray(commanded, dtype=np.float64) / scale,
             np.clip(np.asarray(measured, dtype=np.float64) / scale, -1.0, 1.0),
         ]

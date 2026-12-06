@@ -166,7 +166,7 @@ def test_rotating_does_not_move_the_rover(x: float, y: float) -> None:
     _place(env, x, y, 0.0)
     before = env._true_pose().copy()
     for _ in range(40):
-        env.step(np.array([0.0, 0.0, 1.0], dtype=np.float32))
+        env.step(np.array([-1.0, 0.0, 1.0], dtype=np.float32))
     after = env._true_pose()
     assert abs(after[2] - before[2]) > 0.5, "it should actually have turned"
     assert np.linalg.norm(after[:2] - before[:2]) < 0.01

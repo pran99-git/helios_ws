@@ -25,12 +25,12 @@ import rclpy
 import tf2_ros
 from geometry_msgs.msg import PoseStamped, Twist
 from nav2_msgs.action import ComputePathToPose
-from nav_msgs.msg import OccupancyGrid, Odometry
+from nav_msgs.msg import Odometry
 from nav_msgs.msg import Path as RoutePath
 from rclpy.action import ActionClient
 from rclpy.duration import Duration
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
@@ -82,7 +82,6 @@ class RlBridgeNode(Node):
         # blind below the laser plane at 0.196 m.
         self.declare_parameter("depth_scan_topic", "")
         self.declare_parameter("odom_topic", "/odometry/filtered")  # the EKF
-        self.declare_parameter("map_topic", "/map")
         self.declare_parameter("goal_topic", "/rl/goal_pose")
         # Above navigation in twist_mux and below the joystick, so Nav2 is
         # the fallback and a human is still the override.
@@ -157,9 +156,13 @@ class RlBridgeNode(Node):
         self._depth_at = 0.0
         self._measured = np.zeros(3)
         self._odom_at = 0.0
-        # Needs the map's extent, which normalises the remaining-route
-        # channel, so there is no contract until /map arrives.
-        self._contract: ObservationContract | None = None
+        self._contract = ObservationContract(
+            beams=SCAN_BEAMS,
+            fov=SCAN_FOV,
+            max_range=MAX_RANGE,
+            lookaheads=LOOKAHEADS,
+            limits=self._limits,
+        )
         self._goal: PoseStamped | None = None
         self._route: list[Pose2D] = []
         self._route_length = 0.0
@@ -205,14 +208,6 @@ class RlBridgeNode(Node):
                 "fused scan and will run blind below the laser plane"
             )
         self.create_subscription(Odometry, text("odom_topic"), self._on_odom, 1)
-        # The map server latches one message, so a late subscriber needs
-        # transient-local durability to ever see it.
-        self.create_subscription(
-            OccupancyGrid,
-            text("map_topic"),
-            self._on_map,
-            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL),
-        )
         self.create_subscription(PoseStamped, text("goal_topic"), self._on_goal, 1)
 
         self._planner = ActionClient(self, ComputePathToPose, text("planner_action"))
@@ -287,31 +282,6 @@ class RlBridgeNode(Node):
             return
         self._measured = np.array([twist.linear.x, twist.linear.y, twist.angular.z])
         self._odom_at = self._now()
-
-    def _on_map(self, msg: OccupancyGrid) -> None:
-        """Take the world's extent, which normalises the remaining route.
-
-        The simulator divides the route left to run by the diagonal of the
-        world it compiled, so the robot must divide by the diagonal of the
-        same map or that channel means something else.
-        """
-        width = msg.info.width * msg.info.resolution
-        height = msg.info.height * msg.info.resolution
-        diagonal = float(math.hypot(width, height))
-        if diagonal <= 0.0:
-            self.get_logger().warn("ignoring a map with no extent")
-            return
-        self._contract = ObservationContract(
-            diagonal=diagonal,
-            beams=SCAN_BEAMS,
-            fov=SCAN_FOV,
-            max_range=MAX_RANGE,
-            lookaheads=LOOKAHEADS,
-            limits=self._limits,
-        )
-        self.get_logger().info(
-            f"map {width:.1f} x {height:.1f} m, diagonal {diagonal:.2f} m"
-        )
 
     def _robot_pose(self) -> Pose2D | None:
         """The pose the robot BELIEVES it has, in the route's frame."""
@@ -467,11 +437,6 @@ class RlBridgeNode(Node):
             # stack is untouched, after one zero to cancel our last command.
             if self._driving:
                 self._halt()
-            return
-
-        if self._contract is None:
-            self._status = "waiting for the map"
-            self._halt()
             return
 
         now = self._now()

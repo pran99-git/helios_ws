@@ -66,16 +66,17 @@ class RewardWeights:
             Telescoping, so it cannot be farmed: summed over an episode it
             comes to |bearing at the start| - |bearing at the end|, bounded
             by pi whatever path is taken in between.
-        misalign: Penalty for driving forward faster than the rover's
-            alignment with the route allows. Without it, arcing around a
-            corner always beats rotating to face it, because an arc earns
-            route progress and a rotation earns none, so the policy learns
-            tight high-speed arcs and never turns on the spot.
-        strafe: Penalty on lateral action, since mecanum rollers slip far
-            more sideways than forward and the real rover is configured to
-            drive nose-first. Small, because vy_max of 0.02 already makes
-            strafing nearly a no-op; this only stops the policy spending
-            action range on it.
+        misalign: Penalty per unit of requested forward speed, as a
+            fraction of the ceiling, above what the heading allows (see `forward_allowance`). Without it, arcing
+            around a corner always beats rotating to face it, because an arc
+            earns route progress and a rotation earns none. Heavy, so that
+            past the rotate threshold turning on the spot is the only
+            affordable move, as under Nav2's RotationShimController.
+        strafe: Penalty on the squared lateral action, since mecanum
+            rollers slip far more sideways than forward and the real rover
+            drives nose-first. Squared, so small corrections stay cheap and
+            sustained crabbing does not: the weight is the cost of a step at
+            the full +/-0.15 m/s.
         cruise_yaw: Penalty on the squared raw yaw action, scaled by forward
             speed. Aimed at amplitude, which `jerk` cannot see: a slow swing
             between the two yaw limits changes the action little per step.
@@ -118,9 +119,37 @@ DEFAULT_WEIGHTS = RewardWeights()
 #: 0.11 m out with 0.25 m of stopping distance needed.
 DANGER_RANGE: float = 0.55
 
+#: Heading error below which forward speed is unrestricted, radians. The
+#: band up to ROTATE_ABOVE is where small corrections may arc.
+DRIVE_BELOW: float = 0.30
+
+#: Heading error above which the rover must rotate in place, radians. Nav2's
+#: RotationShimController `angular_dist_threshold` in nav2_params.yaml.
+ROTATE_ABOVE: float = 0.50
+
 #: Forward ceiling from navigation_pkg, m/s. Normalises the clearance
 #: penalty's speed term, and sets the stopping distance above.
 MAX_FORWARD_SPEED: float = 0.40
+
+
+def forward_allowance(bearing: float) -> float:
+    """Forward speed the heading permits, as a fraction of the ceiling.
+
+    Shaped like a rotation shim.
+
+    Full speed within DRIVE_BELOW of the route, none beyond ROTATE_ABOVE,
+    and a linear taper between so the boundary has a gradient rather than a
+    cliff.
+
+    Args:
+        bearing: Signed angle from the rover's nose to the route carrot,
+            radians.
+
+    Returns:
+        The largest requested speed fraction, 0..1, that costs nothing.
+    """
+    error = abs(bearing)
+    return float(np.clip((ROTATE_ABOVE - error) / (ROTATE_ABOVE - DRIVE_BELOW), 0, 1))
 
 
 def step_reward(
@@ -216,17 +245,16 @@ def step_reward(
     # pays per metre.
     terms["align"] = weights.align * (abs(bearing) - abs(next_bearing))
 
-    # subgoal_walker's own law: forward speed is capped at cos(bearing) of
-    # the maximum, so the rover creeps forward only as it comes into line and
-    # drives hard only once it faces where it is going. Anything above that
-    # cap is what makes an arc tight.
-    allowed = max(0.0, float(np.cos(bearing)))
-    excess = max(0.0, float(action[0]) - allowed)
+    # Forward speed asked for above what the heading allows is what makes an
+    # arc. Raw vx spans standstill..ceiling linearly over -1..1 (see
+    # scale_action), so (a + 1) / 2 is the requested fraction of the ceiling.
+    requested = (float(action[0]) + 1.0) / 2.0
+    excess = max(0.0, requested - forward_allowance(bearing))
     if excess > 0.0:
         terms["misalign"] = weights.misalign * excess
 
     terms["jerk"] = weights.jerk * float(np.linalg.norm(action - previous_action))
-    terms["strafe"] = weights.strafe * abs(float(action[1]))
+    terms["strafe"] = weights.strafe * float(action[1]) ** 2
     # Forward speed as a fraction of the ceiling, so the weight is the cost
     # of a full yaw action at full speed.
     cruising = max(0.0, float(twist[0])) / MAX_FORWARD_SPEED

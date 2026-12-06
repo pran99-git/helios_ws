@@ -234,3 +234,10 @@ def test_pose_jitter_holds_between_corrections() -> None:
     assert any(abs(p - first).max() > 1e-12 for p in later), (
         "a new correction must eventually arrive"
     )
+
+
+def test_slip_ranges_are_validated() -> None:
+    with pytest.raises(ValueError, match="slip"):
+        HardwareModel(slip=((0.9, 1.0), (1.0, 0.7), (0.9, 1.0)))
+    with pytest.raises(ValueError, match="slip"):
+        HardwareModel(slip=((0.9, 1.2), (0.7, 1.0), (0.9, 1.0)))

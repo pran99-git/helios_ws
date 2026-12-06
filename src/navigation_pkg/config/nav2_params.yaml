@@ -88,14 +88,15 @@ controller_server:
       vy_std: 0.05                    # m/s
       wz_std: 0.40                    # rad/s
 
-      # Ceilings, matching low_level_control_pkg/config/roboclaw.yaml. Keeping
-      # these at or below the driver's own limits means the driver never clamps a
-      # command Nav2 believed it had issued.
-      vx_max: 0.40                    # m/s forward
-      # A limit, not a critic weight: reverse is for extraction, never travel,
-      # and a limit cannot be outvoted by the other critics.
-      vx_min: -0.15                   # m/s reverse
-      vy_max: 0.10                    # m/s strafe, fine correction only
+      # Ceilings, at or below low_level_control_pkg/config/roboclaw.yaml's, so
+      # the driver never clamps a command Nav2 believed it had issued. vx sits
+      # below the driver's 0.40: Nav2 is the cautious fallback under rl_bridge.
+      vx_max: 0.35                    # m/s forward
+      # No reverse while following a path. A limit, not a critic weight, so the
+      # other critics cannot outvote it. Backing out of a dead end is the
+      # BackUp behavior's job, which bypasses this controller.
+      vx_min: 0.0                     # m/s
+      vy_max: 0.15                    # m/s strafe, fine correction only
       wz_max: 0.80                    # rad/s
 
       # Acceleration limits. Left unset MPPI defaults to ~3 m/s^2 and can demand
@@ -245,14 +246,15 @@ controller_server:
       vy_std: 0.05                    # m/s
       wz_std: 0.40                    # rad/s
 
-      # Ceilings, matching low_level_control_pkg/config/roboclaw.yaml. Keeping
-      # these at or below the driver's own limits means the driver never clamps a
-      # command Nav2 believed it had issued.
-      vx_max: 0.40                    # m/s forward
-      # A limit, not a critic weight: reverse is for extraction, never travel,
-      # and a limit cannot be outvoted by the other critics.
-      vx_min: -0.15                   # m/s reverse
-      vy_max: 0.10                    # m/s strafe, fine correction only
+      # Ceilings, at or below low_level_control_pkg/config/roboclaw.yaml's, so
+      # the driver never clamps a command Nav2 believed it had issued. vx sits
+      # below the driver's 0.40: Nav2 is the cautious fallback under rl_bridge.
+      vx_max: 0.35                    # m/s forward
+      # No reverse while following a path. A limit, not a critic weight, so the
+      # other critics cannot outvote it. Backing out of a dead end is the
+      # BackUp behavior's job, which bypasses this controller.
+      vx_min: 0.0                     # m/s
+      vy_max: 0.15                    # m/s strafe, fine correction only
       wz_max: 0.80                    # rad/s
 
       # Acceleration limits. Left unset MPPI defaults to ~3 m/s^2 and can demand
@@ -415,16 +417,19 @@ velocity_smoother:
     scale_velocities: false           # keep the commanded direction; do not rescale
     feedback: "OPEN_LOOP"             # trust the last command, do not read odometry
     max_velocity: [0.40, 0.40, 0.80]  # [vx m/s, vy m/s, wz rad/s]
-    min_velocity: [-0.35, -0.40, -0.80]
+    # Reverse only for the BackUp recovery, which runs at 0.15 m/s.
+    min_velocity: [-0.20, -0.40, -0.80]
     # Acceleration ceilings. roboclaw.yaml's drive_accel of 5000 counts/sec^2 is
     # ~0.98 m/s^2 at 5126 counts/m, so 0.8 stays inside what the controller can
     # actually deliver and the ramp is never fighting the firmware's own.
     max_accel: [0.80, 0.80, 2.00]     # [m/s^2, m/s^2, rad/s^2]
-    # Softer than max_accel on purpose: the controller steps straight to zero
-    # when the goal checker passes, so this ceiling alone decides how hard the
-    # arrival feels. The e-stop bypasses this smoother (twist_mux priority 250),
-    # so emergency stopping distance is unaffected.
-    max_decel: [-0.50, -0.50, -1.50]
+    # Softer than max_accel, because the controller steps straight to zero
+    # when the goal checker passes and this ceiling decides how hard the
+    # arrival feels. At least MPPI's ax_min (-0.60), so the smoother never
+    # brakes later than the controller planned. rl_bridge brakes at the same
+    # rate. The e-stop bypasses this smoother (twist_mux priority 250), so
+    # emergency stopping distance is unaffected.
+    max_decel: [-0.65, -0.65, -1.50]
     odom_topic: /odometry/filtered
     odom_duration: 0.1                # s of odometry history used when CLOSED_LOOP
     deadband_velocity: [0.0, 0.0, 0.0]

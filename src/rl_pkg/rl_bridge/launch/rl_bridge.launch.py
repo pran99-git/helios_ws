@@ -30,7 +30,7 @@ First live runs: keep the joystick in hand as the deadman, and start with
 speed_scale below 1.0.
 
     ros2 launch rl_bridge rl_bridge.launch.py \
-        policy:=/path/to/tracker_v1.onnx speed_scale:=0.6
+        policy:=/path/to/policy.onnx speed_scale:=0.6
 """
 
 import os

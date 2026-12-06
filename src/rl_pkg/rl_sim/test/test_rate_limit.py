@@ -43,15 +43,15 @@ def test_command_beyond_the_envelope_is_clipped_not_rejected(
     for _ in range(200):
         out = limiter.step(np.array([9.0, 9.0, 9.0]))
     assert out[0] == pytest.approx(0.40)
-    assert out[1] == pytest.approx(0.02)
+    assert out[1] == pytest.approx(0.15)
     assert out[2] == pytest.approx(0.80)
 
 
 def test_deceleration_uses_the_decel_limit(limiter: RateLimiter) -> None:
     limiter.reset(np.array([0.40, 0.0, 0.0]))
     out = limiter.step(np.zeros(3))
-    # Slowing is bounded by -0.50 m/s^2, softer than the 0.80 for speeding up.
-    assert out[0] == pytest.approx(0.40 - 0.50 * 0.048)
+    # Slowing is bounded by -0.65 m/s^2, softer than the 0.80 for speeding up.
+    assert out[0] == pytest.approx(0.40 - 0.65 * 0.048)
 
 
 def test_forward_axis_has_no_reverse(limiter: RateLimiter) -> None:
@@ -70,7 +70,7 @@ def test_lateral_reverse_still_works(limiter: RateLimiter) -> None:
     """vy is clamped small, not removed: it is a fine correction."""
     for _ in range(200):
         out = limiter.step(np.array([0.0, -1.0, 0.0]))
-    assert out[1] == pytest.approx(-0.02)
+    assert out[1] == pytest.approx(-0.15)
 
 
 def test_reset_clips_into_the_envelope(limiter: RateLimiter) -> None:

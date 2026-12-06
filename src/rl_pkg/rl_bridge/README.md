@@ -13,12 +13,12 @@ it, not a layer inside the loop. Nothing in this package hands a path to
 ```
   /scan  (1081 beams)  ─┐
   /odometry/filtered   ─┤                       ┌──────────────┐
-  /map  (extent only)  ─┼──►  contract.py  ────►│ tracker.onnx │
-  TF map -> base_link  ─┤     73 values         │  73 -> 3     │
-  /rl/goal_pose ─► planner_server ─► route ─────┘ onnxruntime  │
-                                                 └──────┬──────┘
-                                      action in -1..1   │
-                                                        v
+  TF map -> base_link  ─┼──►  contract.py  ────►│ tracker.onnx │
+  /rl/goal_pose ─► planner_server ─► route ─┘   │  73 -> 3     │
+                                     73 values  │  onnxruntime │
+                                                └──────┬───────┘
+                                      action in -1..1  │
+                                                       v
                                     limits.py   scale + rate limit
                                                         │
                                                         v
@@ -47,7 +47,7 @@ run the same assembly function, and there is no second copy to drift.
 |---|---|---|---|
 | 0 to 59 | 60 | Scan, 1.0 is open space | `max_range` 10.0 m |
 | 60 to 65 | 6 | Route carrots at 0.5 / 1.5 / 3.0 m, body frame | each by its own lookahead |
-| 66 | 1 | Route left to run | the map's diagonal |
+| 66 | 1 | Route left to run | 14 m, fixed, so it reads the same in any map; 1.0 at 14 m or more |
 | 67 to 69 | 3 | Commanded twist, the node's own last output | `max_velocity` |
 | 70 to 72 | 3 | Measured twist, from the EKF | `max_velocity` |
 
@@ -82,7 +82,6 @@ through the loop's lag, which sustains a limit cycle at about 1.7 Hz.
 |---|---|---|
 | in | `/scan` | `sensor_msgs/LaserScan` |
 | in | `/odometry/filtered` | `nav_msgs/Odometry` |
-| in | `/map` | `nav_msgs/OccupancyGrid` (latched, extent only) |
 | in | `/rl/goal_pose` | `geometry_msgs/PoseStamped` |
 | out | `/cmd_vel_rl` | `geometry_msgs/Twist` |
 | out | `/rl/status` | `std_msgs/String`, 1 Hz |
@@ -118,7 +117,7 @@ of the stack untouched.
 | State | Published |
 |---|---|
 | No goal | nothing (one zero on the way out) |
-| Waiting for `/map`, scan or odometry stale, no TF, no route | zeros |
+| Scan or odometry stale, no TF, no route | zeros |
 | Goal reached | one zero, then nothing |
 | Driving | the policy's twist |
 
@@ -188,7 +187,7 @@ rather than indistinguishable from laser-only.
 ## Deployment pipeline
 
 ```
-  tracker_v1.zip ──► export_onnx.py ──► tracker_v1.onnx ──► rl_bridge_node
+  <policy>.zip ──► export_onnx.py ──► <policy>.onnx ──► rl_bridge_node
    (SB3, 2 MB)        parity check        (345 kB)           0.05 ms/call
 ```
 
@@ -197,7 +196,7 @@ rather than indistinguishable from laser-only.
    ```bash
    cd ../rl_sim
    env -u PYTHONPATH ../../../.venvs/rl_train/bin/python \
-       tools/export_onnx.py policies/tracker_v1.zip
+       tools/export_onnx.py policies/<policy>.zip
    ```
 
    It exports the actor alone, then drives the simulator with the original
@@ -238,13 +237,18 @@ source install/setup.bash
 
 ## Run
 
+`tracker_v1` and `tracker_v2` were trained in an older velocity envelope
+(vy ±0.02 m/s, braking -0.50 m/s²) and must not be deployed: under the
+current one their strafe is 7.5x larger and their inputs rescale. Use a policy
+trained since.
+
 Needs, in order: `roboclaw_driver`, `sensor_fusion` bringup, AMCL
 localization, and `navigation_pkg` for `planner_server`. Full sequence in
 `launch_helios.md`.
 
 ```bash
 ros2 launch rl_bridge rl_bridge.launch.py \
-    policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/tracker_v1.onnx \
+    policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/<policy>.onnx \
     speed_scale:=0.6
 
 # then send a goal, NOT to /goal_pose

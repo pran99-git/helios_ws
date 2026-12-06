@@ -8,8 +8,11 @@ import numpy as np
 import pytest
 from envs.reward import (
     DANGER_RANGE,
+    DRIVE_BELOW,
     MAX_FORWARD_SPEED,
+    ROTATE_ABOVE,
     RewardWeights,
+    forward_allowance,
     step_reward,
 )
 
@@ -193,6 +196,18 @@ def test_strafing_costs_more_than_driving_forward() -> None:
     assert forward["strafe"] == pytest.approx(0.0)
 
 
+def test_strafe_costs_its_weight_at_full_lateral_action() -> None:
+    _, terms = _reward(action=np.array([0.0, -1.0, 0.0]))
+    assert terms["strafe"] == pytest.approx(RewardWeights().strafe)
+
+
+def test_strafe_punishes_sustained_crabbing_more_than_small_corrections() -> None:
+    """Squared: one step at full strafe costs more than four at a quarter."""
+    _, full = _reward(action=np.array([0.0, 1.0, 0.0]))
+    _, trim = _reward(action=np.array([0.0, 0.25, 0.0]))
+    assert full["strafe"] < 4 * trim["strafe"]
+
+
 CRUISE = RewardWeights(cruise_yaw=-0.02)
 FULL_SPEED = np.array([MAX_FORWARD_SPEED, 0.0, 0.0])
 
@@ -240,31 +255,46 @@ def test_driving_while_aligned_is_free() -> None:
     assert "misalign" not in terms
 
 
-def test_driving_while_misaligned_costs() -> None:
-    """The law subgoal_walker uses: speed is capped at cos(bearing)."""
-    _, terms = _reward(bearing=np.pi / 2, action=np.array([1.0, 0.0, 0.0]))
-    assert terms["misalign"] == pytest.approx(RewardWeights().misalign)
+def test_driving_past_the_rotate_threshold_costs_the_full_weight() -> None:
+    """Beyond Nav2's shim threshold no forward speed is allowed at all."""
+    for bearing in (ROTATE_ABOVE + 0.01, np.pi / 2, np.pi):
+        _, terms = _reward(bearing=bearing, action=np.array([1.0, 0.0, 0.0]))
+        assert terms["misalign"] == pytest.approx(RewardWeights().misalign)
 
 
-def test_misalignment_cost_grows_with_the_angle() -> None:
+def test_misalignment_cost_grows_through_the_taper() -> None:
     cost = []
-    for deg in (20, 50, 80):
-        _, terms = _reward(bearing=np.deg2rad(deg), action=np.array([1.0, 0.0, 0.0]))
-        cost.append(terms.get("misalign", 0.0))
+    for bearing in (0.35, 0.40, 0.45):
+        _, terms = _reward(bearing=bearing, action=np.array([1.0, 0.0, 0.0]))
+        cost.append(terms["misalign"])
     assert cost[0] > cost[1] > cost[2]
+
+
+def test_forward_allowance_is_shaped_like_a_rotation_shim() -> None:
+    assert forward_allowance(0.0) == pytest.approx(1.0)
+    assert forward_allowance(-DRIVE_BELOW) == pytest.approx(1.0)
+    assert forward_allowance((DRIVE_BELOW + ROTATE_ABOVE) / 2) == pytest.approx(0.5)
+    assert forward_allowance(ROTATE_ABOVE) == pytest.approx(0.0)
+    assert forward_allowance(np.pi) == pytest.approx(0.0)
 
 
 def test_turning_on_the_spot_is_never_penalised() -> None:
     """Rotating to face the carrot must stay free, or the policy will arc."""
     for deg in (0, 90, 180):
-        _, terms = _reward(bearing=np.deg2rad(deg), action=np.array([0.0, 0.0, 1.0]))
+        _, terms = _reward(bearing=np.deg2rad(deg), action=np.array([-1.0, 0.0, 1.0]))
         assert "misalign" not in terms
 
 
-def test_creeping_within_the_cos_law_is_free() -> None:
-    """At 60 degrees, cos is 0.5, so half speed is allowed."""
-    _, terms = _reward(bearing=np.deg2rad(60), action=np.array([0.49, 0.0, 0.0]))
+def test_a_small_correction_may_arc() -> None:
+    """Inside the taper a slowed forward action is still free."""
+    _, terms = _reward(bearing=0.40, action=np.array([-0.02, 0.0, 0.0]))
     assert "misalign" not in terms
+
+
+def test_misalign_reads_vx_as_a_speed_fraction() -> None:
+    """Raw vx 0 is half speed, so past the shim threshold it costs half."""
+    _, terms = _reward(bearing=np.pi, action=np.array([0.0, 0.0, 0.0]))
+    assert terms["misalign"] == pytest.approx(RewardWeights().misalign / 2.0)
 
 
 # ------------------------------------------------------------- align ------

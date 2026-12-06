@@ -20,6 +20,7 @@ from envs.deploy import (
     LOOKAHEADS,
     MAX_RANGE,
     OBS_DIM,
+    REMAINING_SCALE,
     SCAN_BEAMS,
     SCAN_FOV,
     YAW_FEEDBACK_CHANNELS,
@@ -39,7 +40,7 @@ from envs.scenarios import Scenario
 
 @pytest.fixture
 def contract() -> ObservationContract:
-    return ObservationContract(diagonal=14.14)
+    return ObservationContract()
 
 
 def straight_route(length: float = 10.0) -> list[Pose2D]:
@@ -75,8 +76,8 @@ def test_env_observation_space_matches_the_contract() -> None:
 
 
 def test_bad_contract_rejected() -> None:
-    with pytest.raises(ValueError, match="diagonal must be positive"):
-        ObservationContract(diagonal=0.0)
+    with pytest.raises(ValueError, match="remaining_scale must be positive"):
+        ObservationContract(remaining_scale=0.0)
 
 
 # --------------------------------------------------------- scan reduction ---
@@ -148,11 +149,20 @@ def test_sector_rejects_a_scan_that_misses_the_sweep() -> None:
 # ------------------------------------------------------------- the action ---
 
 
-def test_scale_action_uses_the_asymmetric_envelope() -> None:
+def test_scale_action_spans_the_envelope_end_to_end() -> None:
     limits = VelocityLimits()
-    assert np.allclose(scale_action([1.0, 1.0, 1.0], limits), [0.40, 0.02, 0.80])
-    # vx has no reverse, so the whole negative half maps onto standstill.
-    assert np.allclose(scale_action([-1.0, -1.0, -1.0], limits), [0.0, -0.02, -0.80])
+    assert np.allclose(scale_action([1.0, 1.0, 1.0], limits), [0.40, 0.15, 0.80])
+    assert np.allclose(scale_action([-1.0, -1.0, -1.0], limits), [0.0, -0.15, -0.80])
+    assert np.allclose(scale_action([0.0, 0.0, 0.0], limits), [0.20, 0.0, 0.0])
+
+
+def test_scale_action_has_no_flat_region_in_vx() -> None:
+    """Every vx action is a distinct speed, so no part of the range is a
+    standstill that the reward cannot tell apart."""
+    vx = [
+        scale_action([a, 0.0, 0.0], VelocityLimits())[0] for a in np.linspace(-1, 1, 21)
+    ]
+    assert np.all(np.diff(vx) > 0.0)
 
 
 def test_scale_action_clips_out_of_range_requests() -> None:
@@ -185,7 +195,7 @@ def test_assemble_fills_each_slice_with_its_own_quantity(
     # Straight route ahead: every carrot sits at its own lookahead, which
     # normalises to 1.0 forward and 0.0 lateral.
     assert np.allclose(vector[I_CARROTS:I_REMAINING], [1.0, 0.0, 1.0, 0.0, 1.0, 0.0])
-    assert vector[I_REMAINING] == pytest.approx(10.0 / contract.diagonal)
+    assert vector[I_REMAINING] == pytest.approx(10.0 / REMAINING_SCALE)
     assert np.allclose(vector[I_CMD : I_CMD + 3], [1.0, 0.0, 0.0])
     assert np.allclose(vector[I_MEAS : I_MEAS + 3], [0.5, 0.0, 0.0])
     assert result.carrot_bearing == pytest.approx(0.0)
@@ -259,6 +269,15 @@ def test_assemble_caps_remaining_route_at_one(
     assert vector[I_REMAINING] == pytest.approx(1.0)
 
 
+def test_remaining_route_reads_the_same_in_any_map() -> None:
+    """A per-map divisor made 10 m read 0.71 in training and 0.17 in a
+    warehouse, and the policy stalled at the start of long routes."""
+    small = RoverEnv(scenario=Scenario(), seed=0)
+    large = RoverEnv(scenario=Scenario(bounds=(15.0, 15.0)), seed=0)
+    assert small.contract.remaining_scale == large.contract.remaining_scale
+    assert REMAINING_SCALE == pytest.approx(14.0)
+
+
 def test_env_fills_the_twist_slices_in_contract_order() -> None:
     """Commanded before measured, and the env must not transpose them.
 
@@ -269,8 +288,11 @@ def test_env_fills_the_twist_slices_in_contract_order() -> None:
     env = RoverEnv(scenario=Scenario(), seed=0)
     observation, info = env.reset(seed=0)
     assert np.allclose(observation[I_CMD:OBS_DIM], 0.0)
+    # The start is projected from the estimated pose, so the remaining route
+    # can fall short of the full length by the localisation jitter.
     assert observation[I_REMAINING] == pytest.approx(
-        min(info["route_length"] / env.contract.diagonal, 1.0), abs=1e-6
+        min(info["route_length"] / REMAINING_SCALE, 1.0),
+        abs=0.05 / REMAINING_SCALE,
     )
 
     observation, *_ = env.step(np.array([1.0, 0.0, 0.0]))

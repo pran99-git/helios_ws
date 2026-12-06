@@ -62,7 +62,29 @@ def find_scenario(name: str) -> scenarios.Scenario:
     raise ValueError(f"unknown scenario {name!r}; known: {known}, or a map .yaml")
 
 
-def make_env(cfg: dict[str, Any], scenario_name: str, seed: int):
+def long_route_scenario(run_cfg: dict[str, Any]) -> scenarios.Scenario | None:
+    """The map that trains routes longer than REMAINING_SCALE, if configured.
+
+    Without it the training rooms never produce a route long enough to
+    saturate the remaining-route channel, so "far from the goal" is a value
+    the policy has not learned to read.
+
+    Args:
+        run_cfg: The config's `run` section.
+
+    Returns:
+        The long-route scenario, or None when `long_route_envs` is 0.
+    """
+    if int(run_cfg.get("long_route_envs", 0)) <= 0:
+        return None
+    return scenarios.map_scenario(
+        Path(str(run_cfg["long_route_map"])).expanduser().resolve(),
+        time_limit=float(run_cfg["long_route_time_limit"]),
+        min_goal_distance=float(run_cfg["long_route_min_goal"]),
+    )
+
+
+def make_env(cfg: dict[str, Any], scenario: str | scenarios.Scenario, seed: int):
     """Build a thunk that constructs one environment.
 
     SubprocVecEnv needs a callable per worker rather than an instance, since
@@ -70,7 +92,7 @@ def make_env(cfg: dict[str, Any], scenario_name: str, seed: int):
 
     Args:
         cfg: The parsed config.
-        scenario_name: Scenario to instantiate.
+        scenario: Scenario, or its suite name or map path.
         seed: Seed for this worker, offset per worker by the caller.
 
     Returns:
@@ -84,7 +106,9 @@ def make_env(cfg: dict[str, Any], scenario_name: str, seed: int):
 
     def _init() -> RoverEnv:
         return RoverEnv(
-            scenario=find_scenario(scenario_name),
+            scenario=(
+                find_scenario(scenario) if isinstance(scenario, str) else scenario
+            ),
             lidar_spec=LidarSpec(beams=int(env_cfg["lidar_beams"])),
             decimation=int(env_cfg["decimation"]),
             mass_randomisation=float(env_cfg["mass_randomisation"]),
@@ -136,6 +160,13 @@ def main() -> int:
     )
     ap.add_argument("--name", type=str, default=None, help="override run.name")
     ap.add_argument(
+        "--init",
+        type=Path,
+        default=None,
+        help="a trained .zip to start from instead of random weights; the "
+        "next curriculum stage continues from the last one's policy",
+    )
+    ap.add_argument(
         "--set",
         dest="settings",
         action="append",
@@ -147,6 +178,11 @@ def main() -> int:
 
     cfg: dict[str, Any] = yaml.safe_load(args.config.read_text())
     apply_overrides(cfg, args.settings)
+    if args.init is not None:
+        if not args.init.is_file():
+            raise FileNotFoundError(f"--init {args.init} does not exist")
+        # Recorded so the run folder says which policy it continued from.
+        cfg["run"]["init"] = str(args.init.resolve())
     run_cfg, ppo_cfg = cfg["run"], cfg["ppo"]
     timesteps = args.timesteps or int(run_cfg["total_timesteps"])
     name = args.name or str(run_cfg["name"])
@@ -165,13 +201,32 @@ def main() -> int:
     # Imported here, not at module scope: SB3 pulls in torch, which takes
     # seconds, and --help should not pay for it.
     from stable_baselines3 import PPO
-    from stable_baselines3.common.callbacks import CheckpointCallback, EvalCallback
+    from stable_baselines3.common.callbacks import (
+        BaseCallback,
+        CheckpointCallback,
+        EvalCallback,
+    )
+    from stable_baselines3.common.logger import configure
     from stable_baselines3.common.monitor import Monitor
     from stable_baselines3.common.vec_env import SubprocVecEnv, VecMonitor
 
+    # The last `long_route_envs` workers drive the long-route map instead.
+    long_route = long_route_scenario(run_cfg)
+    n_long = int(run_cfg.get("long_route_envs", 0)) if long_route else 0
+    if n_long >= n_envs:
+        raise ValueError("long_route_envs must leave at least one room worker")
     train_env = VecMonitor(
         SubprocVecEnv(
-            [make_env(cfg, str(run_cfg["scenario"]), seed + i) for i in range(n_envs)]
+            [
+                make_env(
+                    cfg,
+                    long_route
+                    if long_route and i >= n_envs - n_long
+                    else str(run_cfg["scenario"]),
+                    seed + i,
+                )
+                for i in range(n_envs)
+            ]
         )
     )
     # One process for eval: it runs rarely and sequentially, so the worker
@@ -197,8 +252,30 @@ def main() -> int:
         seed=seed,
         verbose=1,
     )
+    # progress.csv beside the checkpoints keeps the training-health numbers
+    # (train/explained_variance, train/approx_kl) readable without TensorBoard.
+    model.set_logger(configure(str(out), ["stdout", "csv", "tensorboard"]))
+    if args.init is not None:
+        # Weights only: the hyperparameters and reward are this run's own.
+        model.set_parameters(str(args.init), exact_match=True, device=model.device)
+
+    class SaturationCallback(BaseCallback):
+        """Logs the share of raw vx samples below -1 after each rollout.
+
+        Those all clip to standstill and earn the same reward, so a growing
+        share means the policy is drifting into a region with no gradient
+        back out: the stall seen at the start of long routes.
+        """
+
+        def _on_step(self) -> bool:
+            return True
+
+        def _on_rollout_end(self) -> None:
+            vx = self.model.rollout_buffer.actions[..., 0]
+            self.logger.record("health/vx_below_min", float((vx < -1.0).mean()))
 
     callbacks = [
+        SaturationCallback(),
         EvalCallback(
             eval_env,
             best_model_save_path=str(out / "best"),

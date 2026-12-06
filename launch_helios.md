@@ -522,8 +522,8 @@ controller.
 this does not hand paths to `controller_server`: the policy steers the rover
 itself on `/cmd_vel_rl` at priority 30, above Nav2. Nav2 is the fallback
 underneath, which the 0.5 s `twist_mux` timeout selects on its own if this node
-stops. Pair it with AMCL (terminal 4), since the policy needs `map` and a
-latched `/map`.
+stops. Pair it with AMCL (terminal 4), since the policy needs the `map` frame
+and `planner_server` needs a map to plan on.
 
 One-time setup, since `onnxruntime` has no apt package on 24.04:
 
@@ -534,9 +534,14 @@ colcon build --packages-select rl_bridge --symlink-install
 
 ```bash
 ros2 launch rl_bridge rl_bridge.launch.py \
-    policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/tracker_v1.onnx \
+    policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/<policy>.onnx \
     speed_scale:=0.6
 ```
+
+`tracker_v1` and `tracker_v2` were trained in an older velocity envelope
+(vy ±0.02 m/s, braking -0.50 m/s²) and must not be deployed: under the
+current one their strafe is 7.5x larger and their inputs rescale. Use a policy
+trained since.
 
 Then give it a goal. Point RViz's **2D Goal Pose** tool at `/rl/goal_pose`, or:
 
@@ -562,9 +567,8 @@ ros2 topic pub --once /rl/goal_pose geometry_msgs/PoseStamped \
 > **Leave terminal 3 running.** The joystick outranks the policy, so holding
 > the deadman is how you take an RL run away from it.
 
-**This policy does not avoid obstacles.** It follows the planner's route and
-tracks it well (93.6% over 500 simulated episodes on the saved lab map), but
-replacing its entire scan with noise costs it nothing measurable. It is also
+**The RL policy does not avoid obstacles.** It follows the planner's route;
+for tracker_v1, replacing its entire scan with noise cost nothing measurable. It is also
 running laser-only, while it trained on a scan fused with ZED depth, so it is
 blind below the 0.176 m laser plane. Treat the first outings as experiments,
 start at `speed_scale:=0.6`, and keep a hand on the deadman.
@@ -727,7 +731,7 @@ ros2 topic pub -t 4 -r 2 /exploration/enable std_msgs/msg/Bool "{data: false}"
 
 # 8  RL policy (needs 5 for planner_server, and 4 = AMCL; does not avoid obstacles)
 ros2 launch rl_bridge rl_bridge.launch.py \
-    policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/tracker_v1.onnx speed_scale:=0.6
+    policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/<policy>.onnx speed_scale:=0.6
 
 # save
 ~/helios_ws/src/mapping_localization_pkg/slam_toolbox/scripts/save_slam.sh <name>

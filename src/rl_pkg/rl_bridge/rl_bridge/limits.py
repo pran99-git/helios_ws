@@ -19,9 +19,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-#: Defaults from navigation_pkg/config/nav2_params.yaml, [vx, vy, wz].
+#: velocity_smoother's limits from navigation_pkg/config/nav2_params.yaml,
+#: [vx, vy, wz], so RL and Nav2 ramp and brake the rover alike.
 DEFAULT_ACCEL: tuple[float, float, float] = (0.80, 0.80, 2.00)
-DEFAULT_DECEL: tuple[float, float, float] = (-0.50, -0.50, -1.50)
+DEFAULT_DECEL: tuple[float, float, float] = (-0.65, -0.65, -1.50)
 
 
 @dataclass(frozen=True)
@@ -40,23 +41,21 @@ class VelocityLimits:
             bearing, which is the turn-then-drive profile Nav2 gets from
             RotationShimController.
 
-            Hard zero, deliberately. It maps the whole negative half of the
-            action range onto one standstill, which looks like a gradient
-            trap, so a -0.05 crawl was tried instead to keep the mapping
-            monotonic. That learned worse: success peaked at 0.11 against
-            0.41 over the same 400 k steps. Any usable reverse is worth
-            more to the policy than the flat region costs it.
+            Hard zero, deliberately: any usable reverse is worth more to
+            the policy than backing blind costs it, and a -0.05 crawl
+            learned worse. `scale_action` maps the action linearly onto
+            0..max, so the zero sits at -1 and does not flatten half the
+            action range into one standstill.
 
-            vy is a fine correction, matching the intent of nav2_params'
-            0.10 ceiling rather than its letter. At 0.10 the policy used
-            half of it continuously as dither; forcing it to zero changed
-            success by one episode in forty.
+            vy is a fine correction, matching MPPI's vy_max in
+            nav2_params. The `strafe` reward term keeps the policy from
+            spending it as dither.
         accel: Largest positive change per second, per axis.
         decel: Largest negative change per second, per axis. Negative values.
     """
 
-    max_velocity: tuple[float, float, float] = (0.40, 0.02, 0.80)
-    min_velocity: tuple[float, float, float] = (0.0, -0.02, -0.80)
+    max_velocity: tuple[float, float, float] = (0.40, 0.15, 0.80)
+    min_velocity: tuple[float, float, float] = (0.0, -0.15, -0.80)
     accel: tuple[float, float, float] = DEFAULT_ACCEL
     decel: tuple[float, float, float] = DEFAULT_DECEL
 

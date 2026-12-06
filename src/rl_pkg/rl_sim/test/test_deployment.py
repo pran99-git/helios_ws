@@ -103,7 +103,7 @@ def test_progress_telescopes_across_replans() -> None:
 def test_standing_still_across_replans_earns_nothing() -> None:
     env = RoverEnv(scenario=OPEN, replan_period=0.1, seed=0)
     env.reset(seed=3)
-    still = np.array([-1.0, 0.0, 0.0], dtype=np.float32)  # vx floors at zero
+    still = np.array([-1.0, 0.0, 0.0], dtype=np.float32)  # -1 is standstill
     total = 0.0
     for _ in range(100):
         _obs, _r, _term, _trunc, info = env.step(still)
@@ -113,6 +113,42 @@ def test_standing_still_across_replans_earns_nothing() -> None:
     assert abs(total) < 0.05
 
 
+def test_every_command_stays_inside_the_safety_envelope() -> None:
+    """Whatever the policy outputs, the wheels get an enveloped, ramped twist."""
+    env = RoverEnv(scenario=OPEN, seed=0)
+    env.reset(seed=1)
+    limits, dt = env.limits, env.dt
+    rng = np.random.default_rng(0)
+    previous = env.commanded.copy()
+    for _ in range(300):
+        env.step(rng.uniform(-5.0, 5.0, size=3).astype(np.float32))
+        sent = env.commanded
+        assert np.all(sent <= np.asarray(limits.max_velocity) + 1e-9)
+        assert np.all(sent >= np.asarray(limits.min_velocity) - 1e-9)
+        change = sent - previous
+        # Speeding up is bounded by accel, slowing down by decel.
+        assert np.all(np.abs(change) <= np.asarray(limits.accel) * dt + 1e-9)
+        previous = sent.copy()
+
+
 def test_bad_leash_rejected() -> None:
     with pytest.raises(ValueError, match="speed_scale"):
         RoverEnv(scenario=OPEN, speed_scale=(1.0, 0.5))
+
+
+def test_slip_is_drawn_per_episode_and_loses_motion() -> None:
+    env = RoverEnv(scenario=OPEN, seed=0)
+    draws = np.array([env.reset(seed=s)[1]["slip"] for s in range(30)])
+    assert np.all(draws > 0.0) and np.all(draws <= 1.0)
+    # Sideways loses most, as mecanum rollers do.
+    assert draws[:, 1].min() < draws[:, 0].min()
+
+
+def test_range_noise_stays_inside_the_sensor_range() -> None:
+    from envs.lidar import apply_range_noise
+
+    rng = np.random.default_rng(0)
+    ranges = np.array([0.0, 0.01, 5.0, 10.0])
+    noisy = apply_range_noise(ranges, 0.02, 10.0, rng)
+    assert np.all(noisy >= 0.0) and np.all(noisy <= 10.0)
+    assert not np.allclose(noisy, ranges)

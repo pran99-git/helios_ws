@@ -35,10 +35,12 @@ from envs.hardware import (
 )
 from envs.lidar import (
     UST10LX_DROPOUT,
+    UST10LX_RANGE_SD,
     DepthFan,
     Lidar,
     LidarSpec,
     apply_dropout,
+    apply_range_noise,
     forward_clearance,
     fuse,
 )
@@ -201,6 +203,7 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         self._rate = RateLimiter(self._limits, self._dt)
         self._delay = CommandDelay(self._draw_delay())
         self._speed_scale = 1.0
+        self._slip = np.ones(3)
         self._twist_estimator = TwistEstimator(
             self._hardware,
             np.abs(np.asarray(self._limits.max_velocity)),
@@ -218,20 +221,10 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         self._previous_remaining = 0.0
         self._previous_action = np.zeros(3)
         self._elapsed = 0.0
-        # Normaliser for the goal-distance observation: the longest journey
-        # possible in this world.
-        extent = (
-            scenarios.grid_for(self._scenario).extent
-            if self._from_map
-            else tuple(2.0 * b for b in self._scenario.bounds)
-        )
-        self._diagonal = float(np.linalg.norm(extent))
-
         # Built from the same spec and limits the simulation runs on, so the
         # vector the policy trains against and the one the ROS node will
         # assemble differ only in where their numbers came from.
         self._contract = ObservationContract(
-            diagonal=self._diagonal,
             beams=self._spec.beams,
             fov=self._spec.fov,
             max_range=self._spec.max_range,
@@ -480,8 +473,8 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         """Produce the fused scan the policy sees.
 
         Laser and depth are merged by taking the nearer per bin, matching the
-        local costmap's `observation_sources: scan zed_cloud`. Dropout is
-        applied after fusion, since a dropped laser beam can still be covered
+        local costmap's `observation_sources: scan zed_cloud`. Range noise and
+        dropout are applied after fusion, since a dropped laser beam can still be covered
         by the camera.
 
         Returns:
@@ -490,7 +483,10 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         laser = self._lidar.scan(self._model, self._data)
         depth = self._depth.ranges(self._model, self._data)
         merged = fuse(laser, depth, self._depth.bins)
-        return apply_dropout(merged, UST10LX_DROPOUT, self._spec.max_range, self._rng)
+        noisy = apply_range_noise(
+            merged, UST10LX_RANGE_SD, self._spec.max_range, self._rng
+        )
+        return apply_dropout(noisy, UST10LX_DROPOUT, self._spec.max_range, self._rng)
 
     def _observe(self, ranges: np.ndarray, pose: np.ndarray) -> np.ndarray:
         """Assemble the observation vector.
@@ -583,6 +579,9 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         self._rate.reset()
         self._delay = CommandDelay(self._draw_delay())
         self._speed_scale = float(self._rng.uniform(*self._speed_range))
+        self._slip = np.array(
+            [self._rng.uniform(lo, hi) for lo, hi in self._hardware.slip]
+        )
         self._twist_estimator.reset()
         self._pose_estimator.reset()
         self._measured_twist = np.zeros(3)
@@ -599,6 +598,7 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
             "delay_steps": self._delay.steps,
             "tracking_scale": self._twist_estimator.scale,
             "speed_scale": self._speed_scale,
+            "slip": self._slip.copy(),
         }
 
     def step(
@@ -622,7 +622,8 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
         # in. The leash is applied after the limiter, as rl_bridge does, so
         # the commanded channel keeps the unscaled twist.
         sent = self._delay.push(twist * self._speed_scale)
-        self._data.ctrl[:] = self._to_world(sent)
+        # Wheel slip loses part of what is sent before it becomes motion.
+        self._data.ctrl[:] = self._to_world(sent * self._slip)
 
         collided = False
         for _ in range(self._decimation):

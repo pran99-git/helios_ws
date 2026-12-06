@@ -1,7 +1,7 @@
 """Models the rover's real command and estimation behaviour.
 
 Every constant here was measured from the bags in `datasets/vla_runs/`, not
-guessed. The simulator reproduces the OBSERVATION the policy sees, not the
+guessed, except WHEEL_SLIP, which is marked as an estimate. The simulator reproduces the OBSERVATION the policy sees, not the
 pipeline that produces it, so none of this reimplements the EKF: it reproduces
 the EKF's output characteristics.
 
@@ -37,6 +37,11 @@ TWIST_NOISE_SD: tuple[float, float, float] = (0.0009, 0.0022, 0.0037)
 #: Odometry reports 4% more than commanded at steady state.
 TRACKING_SCALE: float = 1.04
 
+#: Fraction of each commanded axis the wheels deliver, [vx, vy, wz] as
+#: (low, high). Mecanum rollers lose most sideways, so vy spreads widest.
+#: Estimates from the 20-30% slip typical of mecanum bases; not measured.
+WHEEL_SLIP: tuple[tuple[float, float], ...] = ((0.95, 1.00), (0.70, 1.00), (0.90, 1.00))
+
 
 @dataclass(frozen=True)
 class HardwareModel:
@@ -57,6 +62,9 @@ class HardwareModel:
             the policy steering with about half the delay it meets on the
             ground.
         twist_noise_sd: Per-axis noise on the reported twist.
+        slip: Per-axis range for the fraction of the command the wheels
+            deliver, drawn per episode. The policy sees the shortfall as the
+            gap between its commanded and measured twist.
         tracking_scale: Range for the odometry's steady-state gain.
         spike_probability: Chance per sample of an EKF impulse starting.
         spike_magnitude: Range of the initial impulse, as a multiple of the
@@ -82,6 +90,7 @@ class HardwareModel:
     delay_steps: tuple[int, int] = (1, 5)
     yaw_delay_steps: tuple[int, int] = (4, 7)
     twist_noise_sd: tuple[float, float, float] = TWIST_NOISE_SD
+    slip: tuple[tuple[float, float], ...] = WHEEL_SLIP
     tracking_scale: tuple[float, float] = (1.00, 1.08)
     spike_probability: float = 5e-4
     spike_magnitude: tuple[float, float] = (2.0, 21.0)
@@ -101,6 +110,10 @@ class HardwareModel:
             raise ValueError("spike_probability must be a probability")
         if not 0.0 < self.spike_decay < 1.0:
             raise ValueError("spike_decay must be in (0, 1)")
+        if len(self.slip) != 3 or any(
+            not 0.0 < lo <= hi <= 1.0 for lo, hi in self.slip
+        ):
+            raise ValueError("slip must give three ascending ranges inside (0, 1]")
 
 
 class CommandDelay:
