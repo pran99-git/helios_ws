@@ -258,11 +258,16 @@ helios_ws/
 │   │   └── localization/            AMCL in an already-built map
 │   ├── navigation_pkg/            Nav2: goal in, /cmd_vel out. Config and
 │   │                              launch only; every node is upstream nav2.
-│   └── vla_pkg/                   Learned navigation  ← a folder, NOT a package
-│       ├── omnivla/                 OmniVLA policy  (upstream submodule)
-│       ├── omnivla_server/          ours: the policy behind an HTTP boundary,
-│       │                            outside ROS in its own virtualenv
-│       └── vla_bridge/              ours: the ROS adapter, goal in -> Path out
+│   ├── vla_pkg/                   Learned navigation  ← a folder, NOT a package
+│   │   ├── omnivla/                 OmniVLA policy  (upstream submodule)
+│   │   ├── omnivla_server/          ours: the policy behind an HTTP boundary,
+│   │   │                            outside ROS in its own virtualenv
+│   │   └── vla_bridge/              ours: the ROS adapter, goal in -> Path out
+│   ├── rl_pkg/                    RL controller  ← a folder, NOT a package
+│   │   ├── rl_sim/                  training simulator and exported policies
+│   │   └── rl_bridge/               the ROS node that drives with the policy
+│   └── sim_pkg/                   Gazebo simulation of the rover, for testing
+│                                  the whole stack without the hardware
 ├── models/                        Policy checkpoints, gitignored (415 MB+)
 ├── datasets/                      Converted training data, gitignored
 ├── .venvs/                        Python virtualenvs, gitignored
@@ -272,11 +277,11 @@ helios_ws/
 
 Two things to know about this layout:
 
-**`perception_pkg` and `vla_pkg` are plain directories, not ROS packages.**
-They group related packages. The real package names, the ones you pass to
-`ros2 launch` and `colcon build --packages-select`, are `sensor_fusion`,
-`wheel_odometry`, `custom_covariance`, `zed_custom_tuning`, `custom_config` and
-`vla_bridge`. Every other top-level folder under `src/` *is* a package.
+**`perception_pkg`, `vla_pkg` and `rl_pkg` are plain directories, not ROS
+packages.** They group related packages. The real package names, the ones you
+pass to `ros2 launch` and `colcon build --packages-select`, are
+`sensor_fusion`, `wheel_odometry`, `custom_covariance`, `zed_custom_tuning`,
+`custom_config`, `vla_bridge` and `rl_bridge`. Every other top-level folder under `src/` *is* a package.
 
 `omnivla_server` is the odd one out: it is our code, but it is not a ROS
 package and colcon never builds it. It runs under its own Python because
@@ -359,6 +364,9 @@ Exactly one terminal-4 mapper at a time: all three publish `map -> odom`.
 Terminals 3 and 5 can run together: `twist_mux` gives the joystick priority
 over Nav2, so holding the deadman overrides autonomy and releasing it hands
 control back.
+
+No rover to hand? [`sim_pkg`](src/sim_pkg/README.md) runs the same stack in
+Gazebo; see the simulation section of the runbook.
 
 > **[launch_helios.md](launch_helios.md) is the full runbook.** Pre-flight
 > checks, every launch argument, what to verify at each stage, how to save a

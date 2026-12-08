@@ -1,0 +1,163 @@
+<?xml version="1.0"?>
+<!--
+  Helios lab: a 12 x 8 m two-room indoor world for testing the full stack.
+
+  The rover spawns at the origin facing +x, in the west room. Features, each
+  aimed at something the real rover has had to handle:
+
+    doorway       1.0 m opening in the x = 3 partition (planning, SLAM loop)
+    narrow gap    0.70 m between the yellow boxes in the east room
+    corner chair  chair wedged in the north-east corner (tight-corner approach)
+    low box       0.10 m tall green box, invisible to the laser, depth only
+    table         legs only at laser height, top above it
+    landmarks     coloured walls, blue chairs, red crate, orange door frame,
+                  for the VLA's camera and RTAB-Map's visual features
+
+-->
+<sdf version="1.9">
+  <world name="helios_lab">
+    <physics name="4ms" type="ignored">
+      <max_step_size>0.004</max_step_size>       <!-- s, 250 Hz: the base is driven kinematically -->
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+
+    <scene>
+      <ambient>0.5 0.5 0.5 1</ambient>
+      <background>0.7 0.75 0.8 1</background>
+      <shadows>false</shadows>
+    </scene>
+
+    <light type="directional" name="sun">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.4 0.2 -0.9</direction>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>40 40</size></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>40 40</size></plane></geometry>
+          <material><ambient>0.45 0.42 0.4 1</ambient><diffuse>0.45 0.42 0.4 1</diffuse><specular>0.1 0.1 0.1 1</specular></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Outer walls: 12 x 8 m room, x -3..9, y -4..4 -->
+    <model name="wall_north"><static>true</static><pose>3 4 0.5 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>12.1 0.1 1.0</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>12.1 0.1 1.0</size></box></geometry><material><ambient>0.55 0.7 0.85 1</ambient><diffuse>0.55 0.7 0.85 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <model name="wall_south"><static>true</static><pose>3 -4 0.5 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>12.1 0.1 1.0</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>12.1 0.1 1.0</size></box></geometry><material><ambient>0.85 0.8 0.65 1</ambient><diffuse>0.85 0.8 0.65 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <model name="wall_west"><static>true</static><pose>-3 0 0.5 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.1 8 1.0</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.1 8 1.0</size></box></geometry><material><ambient>0.7 0.85 0.7 1</ambient><diffuse>0.7 0.85 0.7 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <model name="wall_east"><static>true</static><pose>9 0 0.5 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.1 8 1.0</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.1 8 1.0</size></box></geometry><material><ambient>0.85 0.7 0.75 1</ambient><diffuse>0.85 0.7 0.75 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <!-- Partition at x = 3, 1.0 m doorway between y = 0 and y = 1 -->
+    <model name="partition_south"><static>true</static><pose>3 -2 0.5 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.1 4 1.0</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.1 4 1.0</size></box></geometry><material><ambient>0.8 0.8 0.8 1</ambient><diffuse>0.8 0.8 0.8 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <model name="partition_north"><static>true</static><pose>3 2.5 0.5 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.1 3 1.0</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.1 3 1.0</size></box></geometry><material><ambient>0.8 0.8 0.8 1</ambient><diffuse>0.8 0.8 0.8 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <!-- Orange lintel over the doorway, a visual landmark for the VLA -->
+    <model name="door_frame"><static>true</static><pose>3 0.5 1.05 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.12 1.1 0.1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.12 1.1 0.1</size></box></geometry><material><ambient>0.9 0.45 0.1 1</ambient><diffuse>0.9 0.45 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <model name="door_post_s"><static>true</static><pose>3 -0.02 0.5 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.12 0.04 1.0</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.12 0.04 1.0</size></box></geometry><material><ambient>0.9 0.45 0.1 1</ambient><diffuse>0.9 0.45 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <model name="door_post_n"><static>true</static><pose>3 1.02 0.5 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.12 0.04 1.0</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.12 0.04 1.0</size></box></geometry><material><ambient>0.9 0.45 0.1 1</ambient><diffuse>0.9 0.45 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+
+    <!-- Table: the laser sees only its four legs; the top is above the laser plane -->
+    <model name="table"><static>true</static><pose>-1.6 2.8 0 0 0 0</pose>
+      <link name="link">
+        <collision name="c0"><pose>-0.55 -0.3 0.36 0 0 0</pose><geometry><cylinder><radius>0.025</radius><length>0.72</length></cylinder></geometry></collision>
+        <visual name="v0"><pose>-0.55 -0.3 0.36 0 0 0</pose><geometry><cylinder><radius>0.025</radius><length>0.72</length></cylinder></geometry><material><ambient>0.55 0.35 0.2 1</ambient><diffuse>0.55 0.35 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c1"><pose>-0.55 0.3 0.36 0 0 0</pose><geometry><cylinder><radius>0.025</radius><length>0.72</length></cylinder></geometry></collision>
+        <visual name="v1"><pose>-0.55 0.3 0.36 0 0 0</pose><geometry><cylinder><radius>0.025</radius><length>0.72</length></cylinder></geometry><material><ambient>0.55 0.35 0.2 1</ambient><diffuse>0.55 0.35 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c2"><pose>0.55 -0.3 0.36 0 0 0</pose><geometry><cylinder><radius>0.025</radius><length>0.72</length></cylinder></geometry></collision>
+        <visual name="v2"><pose>0.55 -0.3 0.36 0 0 0</pose><geometry><cylinder><radius>0.025</radius><length>0.72</length></cylinder></geometry><material><ambient>0.55 0.35 0.2 1</ambient><diffuse>0.55 0.35 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c3"><pose>0.55 0.3 0.36 0 0 0</pose><geometry><cylinder><radius>0.025</radius><length>0.72</length></cylinder></geometry></collision>
+        <visual name="v3"><pose>0.55 0.3 0.36 0 0 0</pose><geometry><cylinder><radius>0.025</radius><length>0.72</length></cylinder></geometry><material><ambient>0.55 0.35 0.2 1</ambient><diffuse>0.55 0.35 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c4"><pose>0 0 0.74 0 0 0</pose><geometry><box><size>1.2 0.7 0.04</size></box></geometry></collision>
+        <visual name="v4"><pose>0 0 0.74 0 0 0</pose><geometry><box><size>1.2 0.7 0.04</size></box></geometry><material><ambient>0.55 0.35 0.2 1</ambient><diffuse>0.55 0.35 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      </link></model>
+    <!-- Blue chair facing the table -->
+    <model name="blue_chair"><static>true</static><pose>-0.6 2.9 0 0 0 3.14159</pose>
+      <link name="link">
+        <collision name="c0"><pose>-0.19 -0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry></collision>
+        <visual name="v0"><pose>-0.19 -0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry><material><ambient>0.1 0.25 0.85 1</ambient><diffuse>0.1 0.25 0.85 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c1"><pose>-0.19 0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry></collision>
+        <visual name="v1"><pose>-0.19 0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry><material><ambient>0.1 0.25 0.85 1</ambient><diffuse>0.1 0.25 0.85 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c2"><pose>0.19 -0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry></collision>
+        <visual name="v2"><pose>0.19 -0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry><material><ambient>0.1 0.25 0.85 1</ambient><diffuse>0.1 0.25 0.85 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c3"><pose>0.19 0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry></collision>
+        <visual name="v3"><pose>0.19 0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry><material><ambient>0.1 0.25 0.85 1</ambient><diffuse>0.1 0.25 0.85 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c4"><pose>0 0 0.46 0 0 0</pose><geometry><box><size>0.44 0.44 0.04</size></box></geometry></collision>
+        <visual name="v4"><pose>0 0 0.46 0 0 0</pose><geometry><box><size>0.44 0.44 0.04</size></box></geometry><material><ambient>0.1 0.25 0.85 1</ambient><diffuse>0.1 0.25 0.85 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c5"><pose>-0.2 0 0.72 0 0 0</pose><geometry><box><size>0.04 0.44 0.48</size></box></geometry></collision>
+        <visual name="v5"><pose>-0.2 0 0.72 0 0 0</pose><geometry><box><size>0.04 0.44 0.48</size></box></geometry><material><ambient>0.1 0.25 0.85 1</ambient><diffuse>0.1 0.25 0.85 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      </link></model>
+    <!-- Red crate -->
+    <model name="red_crate"><static>true</static><pose>1.6 -2.6 0.25 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.5 0.5 0.5</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.5 0.5 0.5</size></box></geometry><material><ambient>0.85 0.1 0.1 1</ambient><diffuse>0.85 0.1 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <!-- Round pillar -->
+    <model name="pillar"><static>true</static><pose>-1.8 -2.0 0.5 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><cylinder><radius>0.15</radius><length>1.0</length></cylinder></geometry></collision>
+        <visual name="visual"><geometry><cylinder><radius>0.15</radius><length>1.0</length></cylinder></geometry><material><ambient>0.6 0.6 0.6 1</ambient><diffuse>0.6 0.6 0.6 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <!-- LOW obstacle, 0.10 m tall: below the 0.196 m laser plane, so only ZED depth can see it -->
+    <model name="low_box"><static>true</static><pose>1.4 1.0 0.05 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.6 0.4 0.1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.6 0.4 0.1</size></box></geometry><material><ambient>0.1 0.7 0.2 1</ambient><diffuse>0.1 0.7 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <!-- Narrow gap: 0.70 m between these two boxes, rover footprint 0.38 m -->
+    <model name="gap_box_south"><static>true</static><pose>5.5 -1.05 0.3 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.8 0.8 0.6</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.8 0.8 0.6</size></box></geometry><material><ambient>0.95 0.85 0.1 1</ambient><diffuse>0.95 0.85 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <model name="gap_box_north"><static>true</static><pose>5.5 0.45 0.3 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.8 0.8 0.6</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.8 0.8 0.6</size></box></geometry><material><ambient>0.95 0.85 0.1 1</ambient><diffuse>0.95 0.85 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <!-- Chair wedged in the north-east corner: the tight-corner case that crashed the RL run -->
+    <model name="corner_chair"><static>true</static><pose>8.45 3.45 0 0 0 -2.356</pose>
+      <link name="link">
+        <collision name="c0"><pose>-0.19 -0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry></collision>
+        <visual name="v0"><pose>-0.19 -0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry><material><ambient>0.1 0.25 0.85 1</ambient><diffuse>0.1 0.25 0.85 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c1"><pose>-0.19 0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry></collision>
+        <visual name="v1"><pose>-0.19 0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry><material><ambient>0.1 0.25 0.85 1</ambient><diffuse>0.1 0.25 0.85 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c2"><pose>0.19 -0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry></collision>
+        <visual name="v2"><pose>0.19 -0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry><material><ambient>0.1 0.25 0.85 1</ambient><diffuse>0.1 0.25 0.85 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c3"><pose>0.19 0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry></collision>
+        <visual name="v3"><pose>0.19 0.19 0.225 0 0 0</pose><geometry><cylinder><radius>0.018</radius><length>0.45</length></cylinder></geometry><material><ambient>0.1 0.25 0.85 1</ambient><diffuse>0.1 0.25 0.85 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c4"><pose>0 0 0.46 0 0 0</pose><geometry><box><size>0.44 0.44 0.04</size></box></geometry></collision>
+        <visual name="v4"><pose>0 0 0.46 0 0 0</pose><geometry><box><size>0.44 0.44 0.04</size></box></geometry><material><ambient>0.1 0.25 0.85 1</ambient><diffuse>0.1 0.25 0.85 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+        <collision name="c5"><pose>-0.2 0 0.72 0 0 0</pose><geometry><box><size>0.04 0.44 0.48</size></box></geometry></collision>
+        <visual name="v5"><pose>-0.2 0 0.72 0 0 0</pose><geometry><box><size>0.04 0.44 0.48</size></box></geometry><material><ambient>0.1 0.25 0.85 1</ambient><diffuse>0.1 0.25 0.85 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      </link></model>
+    <!-- White cabinet against the south wall -->
+    <model name="cabinet"><static>true</static><pose>7.0 -3.65 0.6 0 0 0.0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>1.2 0.5 1.2</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>1.2 0.5 1.2</size></box></geometry><material><ambient>0.95 0.95 0.95 1</ambient><diffuse>0.95 0.95 0.95 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+    <!-- Black bin -->
+    <model name="bin"><static>true</static><pose>6.8 2.2 0.225 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><cylinder><radius>0.2</radius><length>0.45</length></cylinder></geometry></collision>
+        <visual name="visual"><geometry><cylinder><radius>0.2</radius><length>0.45</length></cylinder></geometry><material><ambient>0.2 0.2 0.2 1</ambient><diffuse>0.2 0.2 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link></model>
+  </world>
+</sdf>

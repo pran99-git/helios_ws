@@ -342,12 +342,16 @@ Recompute these whenever `max_vx` or `drive_accel` changes. The numbers are in
 
 | File | Starts | When to use |
 |---|---|---|
-| `roboclaw_driver.launch.py` | Driver only | With the full stack. **The normal choice.** |
+| `roboclaw_driver.launch.py` | Driver, `twist_mux`, e-stop | With the full stack. **The normal choice.** |
 | `joy_teleop.launch.py` | `joy_node` + `teleop_joy_node` | Alongside anything; no hardware access |
 | `teleop.launch.py` | Both of the above | Standalone bench test of this package alone |
 
 `joy_teleop.launch.py` and `teleop.launch.py` accept `joy_dev:=/dev/input/js1`
 if the gamepad enumerates elsewhere.
+
+`roboclaw_driver.launch.py driver:=false` starts `twist_mux` and the e-stop
+without the serial driver. [`sim_pkg`](../sim_pkg/README.md) uses it, so the
+simulated driver sits under the rover's real mux and e-stop.
 
 Do not run `teleop.launch.py` when `roboclaw_driver.launch.py` is already
 running, or you get two drivers on one serial port.

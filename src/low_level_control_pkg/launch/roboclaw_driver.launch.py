@@ -25,12 +25,19 @@ that needs the RoboClaws (wheel odometry, teleop, path-planner
 control node) talks to it over ROS topics, not the serial port directly.
 
   ros2 launch low_level_control_pkg roboclaw_driver.launch.py
+
+driver:=false starts twist_mux and the e-stop without the serial driver. That
+is how sim_pkg runs this layer: its simulated driver stands in for the
+RoboClaws, and the mux and e-stop above it stay the rover's own.
 """
 
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
@@ -38,7 +45,8 @@ def generate_launch_description() -> LaunchDescription:
     """Builds the RoboClaw driver launch description.
 
     Returns:
-        The driver node, parameterised from config/roboclaw.yaml.
+        The driver node, parameterised from config/roboclaw.yaml, plus
+        twist_mux and the e-stop.
     """
     pkg = get_package_share_directory("low_level_control_pkg")
     config = os.path.join(pkg, "config", "roboclaw.yaml")
@@ -47,12 +55,18 @@ def generate_launch_description() -> LaunchDescription:
 
     return LaunchDescription(
         [
+            DeclareLaunchArgument(
+                "driver",
+                default_value="true",
+                description="Start the RoboClaw serial driver; false for simulation",
+            ),
             Node(
                 package="low_level_control_pkg",
                 executable="roboclaw_driver_node",
                 name="roboclaw_driver",
                 output="screen",
                 parameters=[config],
+                condition=IfCondition(LaunchConfiguration("driver")),
             ),
             Node(
                 package="twist_mux",

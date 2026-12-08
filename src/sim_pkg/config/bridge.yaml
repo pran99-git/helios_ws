@@ -1,0 +1,62 @@
+# ros_gz_bridge topic map.
+#
+# Every simulated sensor lands on the topic its real driver uses, so the
+# stack above the hardware cannot tell the difference. Gazebo-side names live
+# under /sim/ (set by <topic> in urdf/helios_sim.urdf.xacro).
+
+- ros_topic_name: /clock
+  gz_topic_name: /clock
+  ros_type_name: rosgraph_msgs/msg/Clock
+  gz_type_name: gz.msgs.Clock
+  direction: GZ_TO_ROS
+
+# --- Hokuyo UST-10LX, frame 'laser' ----------------------------------------
+- ros_topic_name: /scan
+  gz_topic_name: /sim/scan
+  ros_type_name: sensor_msgs/msg/LaserScan
+  gz_type_name: gz.msgs.LaserScan
+  direction: GZ_TO_ROS
+
+# --- ZED 2i ----------------------------------------------------------------
+- ros_topic_name: /zed/zed_node/rgb/color/rect/image
+  gz_topic_name: /sim/zed/rgbd/image
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+
+- ros_topic_name: /zed/zed_node/rgb/color/rect/camera_info
+  gz_topic_name: /sim/zed/rgbd/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+
+- ros_topic_name: /zed/zed_node/depth/depth_registered
+  gz_topic_name: /sim/zed/rgbd/depth_image
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+
+- ros_topic_name: /zed/zed_node/point_cloud/cloud_registered
+  gz_topic_name: /sim/zed/cloud/points
+  ros_type_name: sensor_msgs/msg/PointCloud2
+  gz_type_name: gz.msgs.PointCloudPacked
+  direction: GZ_TO_ROS
+
+- ros_topic_name: /zed/zed_node/imu/data
+  gz_topic_name: /sim/zed/imu
+  ros_type_name: sensor_msgs/msg/Imu
+  gz_type_name: gz.msgs.IMU
+  direction: GZ_TO_ROS
+
+# --- Drive and ground truth ------------------------------------------------
+- ros_topic_name: /sim/cmd_vel_body
+  gz_topic_name: /model/helios/cmd_vel
+  ros_type_name: geometry_msgs/msg/Twist
+  gz_type_name: gz.msgs.Twist
+  direction: ROS_TO_GZ
+
+- ros_topic_name: /sim/ground_truth/odom
+  gz_topic_name: /sim/ground_truth/odom
+  ros_type_name: nav_msgs/msg/Odometry
+  gz_type_name: gz.msgs.Odometry
+  direction: GZ_TO_ROS

@@ -34,6 +34,33 @@ when one of them does not come up.
 
 ---
 
+## Without the rover: simulation
+
+[`sim_pkg`](src/sim_pkg/README.md) replaces terminals 1 and 2 with Gazebo and
+runs every other layer unchanged. Use **domain 26**, never 25, so nothing
+reaches the real rover:
+
+```bash
+source ~/helios_ws/install/setup.bash                            # in EVERY terminal
+export ROS_DOMAIN_ID=26 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST  # in EVERY terminal
+
+ros2 launch sim_pkg sim.launch.py                    # 1+2. world, robot, sensors, EKF
+ros2 launch sim_pkg stack.launch.py rviz:=true       # 4+5. slam_toolbox + Nav2
+```
+
+| To test | Second command |
+|---|---|
+| RL on a known map | `stack.launch.py mapper:=amcl rl:=true` |
+| RL in an unknown room | `stack.launch.py rl:=true` |
+| VLA | `stack.launch.py vla:=true` |
+| Exploration | `stack.launch.py explore:=true` |
+| Gamepad | add `joy:=true` |
+
+Goals go to the same topics as on the rover. Ctrl-C both terminals to stop,
+and check `ps -eo args | grep "gz sim"` is empty before the next run.
+
+---
+
 ## How the stack stacks
 
 Each layer consumes the one below it. Nothing skips a level.
@@ -752,3 +779,5 @@ ros2 launch rl_bridge rl_bridge.launch.py \
 - [`vla_pkg`](src/vla_pkg/README.md): the OmniVLA policy, and how it feeds Nav2
 - [`rl_pkg`](src/rl_pkg/README.md): the RL policy, how it is trained, and what
   it measures on the robot
+- [`sim_pkg`](src/sim_pkg/README.md): the Gazebo simulation, what it models
+  and what it does not

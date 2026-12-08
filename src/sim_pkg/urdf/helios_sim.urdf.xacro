@@ -1,0 +1,190 @@
+<?xml version="1.0"?>
+<!--
+  Helios for Gazebo Harmonic: the real robot description plus simulated sensors.
+
+  Includes helios_description's helios.urdf.xacro unchanged, so every link and
+  mount offset is the rover's own. Adds only what Gazebo needs:
+
+    * the ZED's internal camera frames, which the ZED wrapper publishes on the
+      rover and robot_state_publisher must publish here;
+    * stand-ins for the Hokuyo UST-10LX, the ZED 2i (RGB, depth, cloud, IMU);
+    * VelocityControl to move the base, and OdometryPublisher for ground truth.
+
+  Gazebo does not model mecanum rollers, so the base is driven kinematically
+  by VelocityControl with a body twist from sim_driver_node, and the wheels are
+  frictionless so they never fight it.
+-->
+<robot name="helios" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:include filename="$(find helios_description)/urdf/helios.urdf.xacro"/>
+
+  <!-- ===================== ZED internal frames ===================== -->
+  <!-- Offsets follow the ZED wrapper's zed_macro.urdf.xacro, as documented in
+       sensors.xacro: the camera centre sits 15 mm above the mounting point and
+       the left lens 10 mm behind and 60 mm left of the centre. -->
+  <link name="zed_camera_center"/>
+  <joint name="zed_camera_center_joint" type="fixed">
+    <parent link="zed_camera_link"/>
+    <child link="zed_camera_center"/>
+    <origin xyz="0 0 0.015" rpy="0 0 0"/>
+  </joint>
+
+  <link name="zed_left_camera_frame"/>
+  <joint name="zed_left_camera_joint" type="fixed">
+    <parent link="zed_camera_center"/>
+    <child link="zed_left_camera_frame"/>
+    <origin xyz="-0.01 0.06 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- REP-103 optical frame: z forward, x right, y down. Images and depth are
+       stamped here; the point cloud stays in zed_left_camera_frame, as the
+       ZED wrapper's cloud_registered does. -->
+  <link name="zed_left_camera_frame_optical"/>
+  <joint name="zed_left_camera_optical_joint" type="fixed">
+    <parent link="zed_left_camera_frame"/>
+    <child link="zed_left_camera_frame_optical"/>
+    <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+  </joint>
+
+  <link name="zed_imu_link"/>
+  <joint name="zed_imu_joint" type="fixed">
+    <parent link="zed_left_camera_frame"/>
+    <child link="zed_imu_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ===================== Drive ===================== -->
+  <!-- Frictionless wheels: the base moves by VelocityControl, not by wheel
+       torque, and wheel friction would only drag against it when strafing. -->
+  <xacro:macro name="frictionless" params="link">
+    <gazebo reference="${link}">
+      <mu1>0.0</mu1>
+      <mu2>0.0</mu2>
+    </gazebo>
+  </xacro:macro>
+  <xacro:frictionless link="front_left_wheel"/>
+  <xacro:frictionless link="front_right_wheel"/>
+  <xacro:frictionless link="rear_left_wheel"/>
+  <xacro:frictionless link="rear_right_wheel"/>
+
+  <gazebo>
+    <!-- Body twist from sim_driver_node, bridged from /sim/cmd_vel_body. -->
+    <plugin filename="gz-sim-velocity-control-system"
+            name="gz::sim::systems::VelocityControl">
+      <topic>/model/helios/cmd_vel</topic>
+    </plugin>
+
+    <!-- Ground truth. Its frames are deliberately NOT odom/base_link-only:
+         sim_world is never published to ROS TF, so it cannot collide with the
+         EKF's odom. vio_sim_node reads the body twist from it. -->
+    <plugin filename="gz-sim-odometry-publisher-system"
+            name="gz::sim::systems::OdometryPublisher">
+      <odom_frame>sim_world</odom_frame>
+      <robot_base_frame>base_link</robot_base_frame>
+      <odom_publish_frequency>50</odom_publish_frequency>   <!-- Hz -->
+      <odom_topic>/sim/ground_truth/odom</odom_topic>
+      <tf_topic>/sim/ground_truth/tf</tf_topic>
+      <dimensions>2</dimensions>
+    </plugin>
+  </gazebo>
+
+  <!-- ===================== Hokuyo UST-10LX ===================== -->
+  <!-- Matches the real /scan: 1081 beams over 270 deg at 40 Hz. -->
+  <gazebo reference="laser">
+    <sensor name="hokuyo" type="gpu_lidar">
+      <gz_frame_id>laser</gz_frame_id>
+      <topic>/sim/scan</topic>
+      <update_rate>40</update_rate>   <!-- Hz -->
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>1081</samples>
+            <resolution>1</resolution>
+            <min_angle>-2.356194</min_angle>   <!-- rad, -135 deg -->
+            <max_angle>2.356194</max_angle>    <!-- rad, +135 deg -->
+          </horizontal>
+          <vertical>
+            <samples>1</samples>
+            <resolution>1</resolution>
+            <min_angle>0</min_angle>
+            <max_angle>0</max_angle>
+          </vertical>
+        </scan>
+        <range>
+          <min>0.06</min>        <!-- m, UST-10LX minimum range -->
+          <max>30.0</max>        <!-- m, matches the real driver's range_max -->
+          <resolution>0.001</resolution>   <!-- m -->
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.01</stddev>  <!-- m -->
+        </noise>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+  <!-- ===================== ZED 2i ===================== -->
+  <gazebo reference="zed_left_camera_frame">
+    <!-- RGB + aligned depth, for the VLA policy and RTAB-Map. -->
+    <sensor name="zed_rgbd" type="rgbd_camera">
+      <gz_frame_id>zed_left_camera_frame_optical</gz_frame_id>
+      <topic>/sim/zed/rgbd</topic>
+      <update_rate>15</update_rate>   <!-- Hz -->
+      <always_on>true</always_on>
+      <camera>
+        <horizontal_fov>1.78</horizontal_fov>   <!-- rad, ~102 deg rectified -->
+        <image>
+          <width>640</width>     <!-- px -->
+          <height>360</height>   <!-- px -->
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.1</near>       <!-- m -->
+          <far>30.0</far>        <!-- m -->
+        </clip>
+        <depth_camera>
+          <clip>
+            <near>0.3</near>     <!-- m, the ZED's depth floor -->
+            <far>15.0</far>      <!-- m -->
+          </clip>
+        </depth_camera>
+      </camera>
+    </sensor>
+
+    <!-- A separate, coarser depth sensor for the point cloud. Its cloud is
+         stamped in zed_left_camera_frame (x forward), matching the ZED's
+         cloud_registered, and low resolution keeps the bridge cheap. Nav2's
+         costmap and rl_bridge's depth scan consume it. -->
+    <sensor name="zed_cloud" type="depth_camera">
+      <gz_frame_id>zed_left_camera_frame</gz_frame_id>
+      <topic>/sim/zed/cloud</topic>
+      <update_rate>10</update_rate>   <!-- Hz, the real cloud's rate -->
+      <always_on>true</always_on>
+      <camera>
+        <horizontal_fov>1.78</horizontal_fov>   <!-- rad -->
+        <image>
+          <width>256</width>     <!-- px -->
+          <height>144</height>   <!-- px -->
+          <format>R_FLOAT32</format>
+        </image>
+        <clip>
+          <near>0.3</near>       <!-- m -->
+          <far>10.0</far>        <!-- m -->
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="zed_imu_link">
+    <sensor name="zed_imu" type="imu">
+      <gz_frame_id>zed_imu_link</gz_frame_id>
+      <topic>/sim/zed/imu</topic>
+      <update_rate>200</update_rate>   <!-- Hz -->
+      <always_on>true</always_on>
+    </sensor>
+  </gazebo>
+
+</robot>

@@ -1,0 +1,18 @@
+### Simulated ZED 2i visual-inertial odometry.
+#
+# Feeds custom_covariance's zed_odom_covariance_node exactly as the ZED wrapper
+# does, so the EKF's odom1 input is live in simulation.
+
+zed_vio_sim:
+  ros__parameters:
+    ground_truth_topic: /sim/ground_truth/odom   # Gazebo OdometryPublisher, bridged
+    output_topic: /zed/zed_node/odom             # the ZED wrapper's own topic
+    odom_frame: odom                             # header.frame_id of the output
+    base_frame: base_link                        # child_frame_id; the twist is expressed here
+
+    # White noise per sample. The rover's settled fused twist measured sd
+    # 0.0009-0.0037; raw VIO is noisier than the fused output, hence larger.
+    linear_noise: 0.005          # m/s, per axis
+    angular_noise: 0.005         # rad/s
+
+    seed: -1                     # random seed; -1 = fresh each run, >= 0 = repeatable

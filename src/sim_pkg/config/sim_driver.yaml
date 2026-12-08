@@ -1,0 +1,26 @@
+### Simulated RoboClaw driver: the values that exist only in simulation.
+#
+# Loaded AFTER low_level_control_pkg/config/roboclaw.yaml, which supplies the
+# geometry, speed ceilings, acceleration ramp and cmd_timeout. Keeping those in
+# one file means the simulator cannot drift from the rover's own limits.
+
+roboclaw_driver:
+  ros__parameters:
+    # Per-wheel speed ceiling. The real driver reads it from the controllers;
+    # this is the measured value it falls back to (teleop/speed_limits.py).
+    max_qpps: 7590.0             # counts/s
+
+    # Body yaw rate per unit of geometric yaw rate. On the rover the wheels
+    # under-report yaw (measured wheel/truth 0.9686 in in-place spins), so the
+    # body turns 1/0.9686 = 1.032x what the wheel geometry predicts.
+    # wheel_odometry.yaml's yaw_scale (1.032) is the matching correction.
+    # 1.0 = the pure geometric model.
+    yaw_gain: 1.032              # ratio, unitless
+
+    # Dead time on top of the acceleration ramp. The rover's measured
+    # command-to-motion lag (median 160 ms to 25% of a step) exceeds what the
+    # 5000 counts/s^2 ramp alone produces (~100 ms); this is the remainder.
+    command_delay: 0.06          # s
+
+    sim_rate: 50.0               # Hz, drivetrain integration and Gazebo command rate
+    body_cmd_topic: /sim/cmd_vel_body   # Twist bridged to Gazebo's VelocityControl
