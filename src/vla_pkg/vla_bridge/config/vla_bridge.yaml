@@ -25,8 +25,10 @@ vla_bridge:
     endpoint: "http://127.0.0.1:8777/act"  # loopback; a workstation IP also works
 
     # Must stay below staleness_timeout, or a slow server produces a late plan
-    # instead of degrading to an empty one.
-    request_timeout: 0.30               # s
+    # instead of degrading to an empty one. Must also stay above the ~350 ms
+    # first request on a new connection: a timeout drops the connection, so
+    # too low a value makes every request a first one and none succeeds.
+    request_timeout: 0.60               # s
 
     # How long a plan stands after the policy stops answering. Past this the
     # path is retracted once and the roboclaw watchdog takes over.

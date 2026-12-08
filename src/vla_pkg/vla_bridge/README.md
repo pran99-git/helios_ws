@@ -126,7 +126,7 @@ Full list with units in `config/vla_bridge.yaml`.
 |---|---|---|
 | `inference_rate` | 5.0 Hz | Half the measured 10.5 Hz ceiling, leaving GPU for the ZED |
 | `context_stride` | 0.333 s | **A guess.** Training spacing is undocumented |
-| `request_timeout` | 0.30 s | Must stay below `staleness_timeout` |
+| `request_timeout` | 0.60 s | Must stay below `staleness_timeout`, and above the ~350 ms first request on a new connection, or every request times out |
 | `staleness_timeout` | 1.00 s | How long a plan stands after the policy goes quiet |
 | `wire_size` | 224 px | Largest resolution the model consumes |
 | `divergence_threshold` | 0.15 m | Movement at waypoint 4 that justifies preemption |
