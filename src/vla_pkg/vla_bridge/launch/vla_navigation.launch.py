@@ -136,6 +136,10 @@ def generate_launch_description() -> LaunchDescription:
             package="vla_bridge",
             executable="vla_bridge_node",
             name="vla_bridge",
+            # An explicit namespace fully specifies the node name, so launch keys the
+            # overrides below to this node. As a wildcard they lose to the YAML's
+            # node-specific entry whenever a global parameter (use_sim_time) is set.
+            namespace="",
             parameters=[params_file, {"endpoint": endpoint}],
             output="screen",
         ),

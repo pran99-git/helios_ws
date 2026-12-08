@@ -113,6 +113,10 @@ def generate_launch_description() -> LaunchDescription:
                 package="rl_bridge",
                 executable="rl_bridge_node",
                 name="rl_bridge",
+                # An explicit namespace fully specifies the node name, so launch keys the
+                # overrides below to this node. As a wildcard they lose to the YAML's
+                # node-specific entry whenever a global parameter (use_sim_time) is set.
+                namespace="",
                 output="screen",
                 parameters=[
                     config,

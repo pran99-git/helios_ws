@@ -88,6 +88,10 @@ def generate_launch_description() -> LaunchDescription:
             package="mapping_localization_pkg",
             executable="goal_selector_node",
             name="goal_selector",
+            # An explicit namespace fully specifies the node name, so launch keys the
+            # overrides below to this node. As a wildcard they lose to the YAML's
+            # node-specific entry whenever a global parameter (use_sim_time) is set.
+            namespace="",
             parameters=[
                 params_file,
                 {"goal_topic": goal_topic, "start_enabled": start_enabled},

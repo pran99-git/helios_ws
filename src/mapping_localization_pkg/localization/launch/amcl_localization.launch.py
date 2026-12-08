@@ -69,6 +69,10 @@ def generate_launch_description() -> LaunchDescription:
         package="nav2_map_server",
         executable="map_server",
         name="map_server",
+        # An explicit namespace fully specifies the node name, so launch keys the
+        # overrides below to this node. As a wildcard they lose to the YAML's
+        # node-specific entry whenever a global parameter (use_sim_time) is set.
+        namespace="",
         output="screen",
         parameters=[amcl_yaml, {"yaml_filename": map_yaml}],
     )
