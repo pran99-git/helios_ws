@@ -17,6 +17,9 @@ Add a new name instead.
 | `tracker_v2.zip` | `weave_xt25_20261130_132310` | Tracking with a narrower yaw swing |
 | `tracker_v2_best.zip` | same, `best/` checkpoint | The eval-selected checkpoint |
 | `tracker_v2.onnx` | exported from `tracker_v2.zip` | The same policy, for the robot |
+| `tracker_v3.zip` | `lin_stage1_20261203_094946` | Tracking in the current envelope; the one to deploy |
+| `tracker_v3_best.zip` | same, `best/` checkpoint | The eval-selected checkpoint |
+| `tracker_v3.onnx` | exported from `tracker_v3.zip` | The same policy, for the robot |
 
 The `.onnx` is the actor alone, with no critic, and is what `rl_bridge` runs.
 
@@ -31,8 +34,9 @@ Their numbers below were measured in the old envelope and stand as targets
 for the next policy.
 Regenerate it with `tools/export_onnx.py`, which verifies the export against
 the `.zip` before writing it. Measured agreement for tracker_v1: 4e-07 on
-`cluttered` and 5e-07 on the lab map; for tracker_v2: 4e-07 on `cluttered`.
-The tolerance is 1e-05.
+`cluttered` and 5e-07 on the lab map; for tracker_v2: 4e-07 on `cluttered`;
+for tracker_v3: 3e-07 on `cluttered` and 4e-07 on the lab map. The tolerance
+is 1e-05.
 
 ### tracker_v1
 
@@ -88,10 +92,47 @@ the ground. It is the first policy to pass both weave gates.
 **What it costs.** Success in tight spaces. Run it in open space with wide
 turns, not on cluttered routes, and keep tracker_v1 as the default.
 
+### tracker_v3
+
+Trained in the current envelope (vy ±0.15 m/s, braking -0.65 m/s²) with the
+linear vx mapping, blinded yaw feedback, wheel slip, lidar range noise and
+three of twelve workers on depot long routes. No `speed_scale` leash and no
+`misalign` term.
+
+Scored blind with `eval/regression.py --blind`, 50 episodes per scenario,
+and with `eval/play.py --blind` on the big maps (240 s limit):
+
+| Check | Result | Floor or gate |
+|---|---|---|
+| lab | 94% | 90% |
+| cluttered-clean | 100% | 85% |
+| cluttered-stale | 74% | 60% |
+| corridor | 94% | 85% |
+| depot | 90% | none |
+| warehouse | 76% | none |
+| wz reversals/s, open room | 1.39 | 1.5, passes |
+| wz RMS, open room | 0.171 rad/s | 0.14, fails |
+
+As `rl_bridge` runs it, with `--replan 1.0`:
+
+| `speed_scale` | lab | cluttered-clean | cluttered-stale | corridor | reversals/s | wz RMS |
+|---|---|---|---|---|---|---|
+| 1.0 | 96% | 100% | 70% | 94% | 1.48 | 0.156 |
+| 0.6 | 88% | 96% | 70% | 90% | 0.94 | 0.111 |
+
+**What it is for.** The default tracker for `rl_bridge`. At `speed_scale`
+0.6 it passes both weave gates.
+
+**Known limits.** The yaw swing is wider than the amplitude gate allows.
+On long routes with clutter close by, the deterministic policy can park
+with its vx output just below -1, where every value clips to standstill;
+most big-map failures are this, not collisions.
+
 ## Reproducing
 
-tracker_v1 was trained with `cross_track` at -0.25, no `approach` term, and
-staleness off. tracker_v2 used `train/config/rover_ppo.yaml` as committed with
+tracker_v3 used `train/config/rover_ppo.yaml` as committed with
+`train/ppo.py --name lin_stage1`. tracker_v1 was trained with `cross_track`
+at -0.25, no `approach` term, and staleness off. tracker_v2 used `train/config/rover_ppo.yaml` as committed with
 `train/ppo.py --name weave_xt25 --set reward.cross_track=-0.25`.
 
 Two later changes each made it worse, both measured on the lab map:

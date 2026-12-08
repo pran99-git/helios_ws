@@ -461,13 +461,13 @@ and the known gaps; `launch_helios.md` has the full stack order.
 
 ```bash
 ros2 launch rl_bridge rl_bridge.launch.py \
-    policy:=$PWD/rl_sim/policies/<policy>.onnx speed_scale:=0.6
+    policy:=$PWD/rl_sim/policies/tracker_v3.onnx speed_scale:=0.6
 ```
 
-`tracker_v1` and `tracker_v2` were trained in an older velocity envelope
-(vy ±0.02 m/s, braking -0.50 m/s²) and must not be deployed: under the
-current one their strafe is 7.5x larger and their inputs rescale. Use a policy
-trained since.
+Deploy `tracker_v3.onnx`. `tracker_v1` and `tracker_v2` were trained in an
+older velocity envelope and action mapping and must not be deployed: under
+the current ones their strafe is 7.5x larger, their inputs rescale and their
+forward speeds shift.
 
 The policy is a 73 to 3 MLP, so inference measures **0.05 ms** per call
 against a 48 ms control period. The GPU stays free for the ZED.

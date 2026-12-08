@@ -534,14 +534,14 @@ colcon build --packages-select rl_bridge --symlink-install
 
 ```bash
 ros2 launch rl_bridge rl_bridge.launch.py \
-    policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/<policy>.onnx \
+    policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/tracker_v3.onnx \
     speed_scale:=0.6
 ```
 
-`tracker_v1` and `tracker_v2` were trained in an older velocity envelope
-(vy ±0.02 m/s, braking -0.50 m/s²) and must not be deployed: under the
-current one their strafe is 7.5x larger and their inputs rescale. Use a policy
-trained since.
+Deploy `tracker_v3.onnx`. `tracker_v1` and `tracker_v2` were trained in an
+older velocity envelope and action mapping and must not be deployed: under
+the current ones their strafe is 7.5x larger, their inputs rescale and their
+forward speeds shift.
 
 Then give it a goal. Point RViz's **2D Goal Pose** tool at `/rl/goal_pose`, or:
 
@@ -568,7 +568,8 @@ ros2 topic pub --once /rl/goal_pose geometry_msgs/PoseStamped \
 > the deadman is how you take an RL run away from it.
 
 **The RL policy does not avoid obstacles.** It follows the planner's route;
-for tracker_v1, replacing its entire scan with noise cost nothing measurable. It is also
+for tracker_v1, replacing its entire scan with noise cost nothing measurable, and
+tracker_v3 has not been tested for it. It is also
 running laser-only, while it trained on a scan fused with ZED depth, so it is
 blind below the 0.176 m laser plane. Treat the first outings as experiments,
 start at `speed_scale:=0.6`, and keep a hand on the deadman.
@@ -731,7 +732,7 @@ ros2 topic pub -t 4 -r 2 /exploration/enable std_msgs/msg/Bool "{data: false}"
 
 # 8  RL policy (needs 5 for planner_server, and 4 = AMCL; does not avoid obstacles)
 ros2 launch rl_bridge rl_bridge.launch.py \
-    policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/<policy>.onnx speed_scale:=0.6
+    policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/tracker_v3.onnx speed_scale:=0.6
 
 # save
 ~/helios_ws/src/mapping_localization_pkg/slam_toolbox/scripts/save_slam.sh <name>

@@ -215,10 +215,10 @@ rather than indistinguishable from laser-only.
 | Gap | Effect | Status |
 |---|---|---|
 | Depth never run live | The fused path is wired and verified against a synthetic cloud, but has never seen the real ZED. | Launch with `depth:=false` to fall back to laser-only |
-| No obstacle avoidance | tracker_v1 follows the planned route and does not dodge. Replacing its whole scan with noise costs it nothing measurable. | The fallback is not optional behind it |
-| Weave on the ground | tracker_v1 swings between its yaw limits, up to 58 degrees per half-cycle at `speed_scale` 0.6 | Retraining with the yaw delay, leash and replanning modelled; see `rl_sim` |
-| Replanning is new to tracker_v1 | It trained on one route per episode, so channel 66 only ever fell. Here a route arrives every second and that value can step. | Modelled in `rl_sim` behind `env.replan_period`, but off: PPO stalls with it on |
-| Yaw latency | 264 ms measured live; tracker_v1 trained on 48 to 240 ms | Modelled as 192 to 336 ms for new runs |
+| Obstacle avoidance unproven | tracker_v1 ignored its scan entirely; tracker_v3 has not been tested for it | Keep the fallback behind it |
+| Yaw swing | tracker_v3 passes the reversal gate in sim but its yaw RMS is above the 0.14 rad/s amplitude gate; untested on the ground | Watch the first live runs |
+| Replanning untrained | tracker_v3 trained on one route per episode; here a route arrives every second. In sim with replanning on it scores the same | Train with `env.replan_period` set |
+| Long-route parking | On long routes with clutter close by, tracker_v3 can stop with its forward output clipped at standstill and not restart | Under investigation in `rl_sim` |
 | It cannot see an override | While the joystick or e-stop holds the mux, this node keeps publishing and its commanded-twist channel claims a twist the wheels never got. The policy reads that as total slip, and resumes from a command the rover is not at. | A supervisor comparing `/cmd_vel_rl` against `/cmd_vel` would close it |
 | No supervisor | Nothing demotes to Nav2 on loss of progress or a scan floor | Not built |
 
@@ -237,10 +237,10 @@ source install/setup.bash
 
 ## Run
 
-`tracker_v1` and `tracker_v2` were trained in an older velocity envelope
-(vy ±0.02 m/s, braking -0.50 m/s²) and must not be deployed: under the
-current one their strafe is 7.5x larger and their inputs rescale. Use a policy
-trained since.
+Deploy `tracker_v3.onnx`. `tracker_v1` and `tracker_v2` were trained in an
+older velocity envelope and action mapping and must not be deployed: under
+the current ones their strafe is 7.5x larger, their inputs rescale and their
+forward speeds shift.
 
 Needs, in order: `roboclaw_driver`, `sensor_fusion` bringup, AMCL
 localization, and `navigation_pkg` for `planner_server`. Full sequence in
@@ -248,7 +248,7 @@ localization, and `navigation_pkg` for `planner_server`. Full sequence in
 
 ```bash
 ros2 launch rl_bridge rl_bridge.launch.py \
-    policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/<policy>.onnx \
+    policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/tracker_v3.onnx \
     speed_scale:=0.6
 
 # then send a goal, NOT to /goal_pose

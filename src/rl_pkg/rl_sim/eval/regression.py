@@ -46,7 +46,7 @@ BASELINE: dict[str, float] = {
 
 #: The policy every floor above was measured from, and the one a new run has
 #: to beat before it may be deployed.
-CHAMPION: str = "tracker_v1.zip"
+CHAMPION: str = "tracker_v3.zip"
 
 LAB_MAP = (
     Path(__file__).resolve().parents[3]
