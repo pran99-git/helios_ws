@@ -1,9 +1,9 @@
-"""Unit tests for the body-frame goal transform. Pure pytest, no ROS."""
+"""Unit tests for planar poses and frame changes. Pure pytest, no ROS."""
 
 import math
 
 import pytest
-from vla_bridge.goal_resolution import (
+from rl_bridge.poses import (
     Pose2D,
     compose_pose,
     relative_pose,

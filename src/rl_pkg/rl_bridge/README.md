@@ -43,6 +43,13 @@ So `contract.py` and `limits.py` import no ROS and **the simulator imports
 them from here**, through `rl_sim/envs/deploy.py`. Training and deployment
 run the same assembly function, and there is no second copy to drift.
 
+The route geometry the contract samples is shared the same way:
+
+| Module | What | Also used by |
+|---|---|---|
+| `poses.py` | `Pose2D`, frame changes, angle helpers | `rl_sim`, `vla_bridge` |
+| `routes.py` | Route projection, arc sampling, carrot, distance left | `rl_sim`, `vla_bridge` |
+
 | Channel | Values | Content | Normalised by |
 |---|---|---|---|
 | 0 to 59 | 60 | Scan, 1.0 is open space | `max_range` 10.0 m |
@@ -263,7 +270,7 @@ drive.
 
 | Package | Relationship |
 |---|---|
-| `rl_sim` | Trains the policy, and imports `contract.py` and `limits.py` from here |
-| `vla_bridge` | Supplies the route geometry both stacks steer by |
+| `rl_sim` | Trains the policy, and imports `contract.py`, `limits.py`, `poses.py` and `routes.py` from here |
+| `vla_bridge` | Imports `poses.py` and `routes.py` from here for its subgoal walker |
 | `navigation_pkg` | `planner_server` for routes, and MPPI as the fallback |
 | `low_level_control_pkg` | `twist_mux` priorities and the e-stop above this node |

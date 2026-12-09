@@ -124,7 +124,7 @@ def test_same_cell_start_and_goal_is_a_two_point_route(
 
 
 def test_route_is_usable_by_project(open_room: GridPlanner) -> None:
-    """Guards the contract with vla_bridge's geometry."""
+    """Guards the contract with rl_bridge's route geometry."""
     route = open_room.plan(np.array([-2.0, 0.0]), np.array([2.0, 0.0]))
     projection = project(route, -2.0, 0.0)
     assert projection.arc == pytest.approx(0.0, abs=0.1)

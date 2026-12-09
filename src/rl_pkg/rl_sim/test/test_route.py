@@ -1,6 +1,6 @@
-"""Guards the borrowed-geometry contract with vla_bridge.
+"""Guards the shared-geometry contract with rl_bridge.
 
-`envs/route.py` imports path-following geometry from the vla_bridge ROS
+`envs/route.py` imports path-following geometry from the rl_bridge ROS
 package rather than copying it, so training and the robot follow routes by
 the same code. That coupling is only safe while those modules stay free of
 ROS imports, which is what these tests check. If one fails, either the import
@@ -15,20 +15,20 @@ import pytest
 from envs import route
 
 
-def test_the_borrowed_module_is_where_we_think() -> None:
-    assert route.VLA_BRIDGE.is_dir()
-    assert (route.VLA_BRIDGE / "vla_bridge" / "subgoal.py").is_file()
-    assert (route.VLA_BRIDGE / "vla_bridge" / "goal_resolution.py").is_file()
+def test_the_shared_modules_are_where_we_think() -> None:
+    assert route.RL_BRIDGE.is_dir()
+    assert (route.RL_BRIDGE / "rl_bridge" / "routes.py").is_file()
+    assert (route.RL_BRIDGE / "rl_bridge" / "poses.py").is_file()
 
 
-@pytest.mark.parametrize("module", ["subgoal.py", "goal_resolution.py"])
-def test_borrowed_modules_import_no_ros(module: str) -> None:
+@pytest.mark.parametrize("module", ["routes.py", "poses.py"])
+def test_shared_modules_import_no_ros(module: str) -> None:
     """The reason this reuse is possible at all.
 
     Parsed rather than imported, so the test reports the offending module
     instead of dying on an ImportError inside the training venv.
     """
-    source = (route.VLA_BRIDGE / "vla_bridge" / module).read_text()
+    source = (route.RL_BRIDGE / "rl_bridge" / module).read_text()
     imported: set[str] = set()
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
@@ -52,7 +52,7 @@ def test_the_geometry_we_depend_on_is_present() -> None:
         "remaining",
         "route_length",
     ):
-        assert hasattr(route, name), f"vla_bridge no longer exports {name}"
+        assert hasattr(route, name), f"rl_bridge no longer exports {name}"
 
 
 def test_project_and_remaining_agree_on_a_straight_route() -> None:

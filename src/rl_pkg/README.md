@@ -175,18 +175,17 @@ grid inflated by the footprint radius, standing in for Nav2's Smac planner.
 About 6 ms per episode on the lab map, and routing costs 2.5% of throughput
 (932 against 956 control steps/s).
 
-### Borrowed geometry, not copied
+### Shared geometry, not copied
 
 `envs/route.py` imports `project`, `remaining`, `point_at_arc` and `carrot`
-from **`vla_bridge/subgoal.py`** rather than reimplementing them. Both that
-module and `goal_resolution.py` beside it are ROS-free by design, so they run
-unchanged in the training venv.
+from **`rl_bridge/routes.py`** rather than reimplementing them. Both that
+module and `poses.py` beside it are ROS-free by design, so they run unchanged
+in the training venv.
 
-One definition of route geometry serves the robot and the simulator, which
-matters because the RL policy follows the same routes `subgoal_walker_node`
-walks. The cost is that training depends on a ROS package's source layout.
-That coupling lives only in `envs/route.py`, and `test_route.py` fails loudly
-if the path moves or ROS leaks into those files.
+One definition of route geometry serves the robot and the simulator. The cost
+is that training depends on a ROS package's source layout. That coupling lives
+only in `envs/route.py`, and `test_route.py` fails loudly if the path moves or
+ROS leaks into those files.
 
 ## Hardware realism
 

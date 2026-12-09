@@ -106,17 +106,18 @@ controller lurch. Odometry drift over that horizon is negligible.
 | `vla_bridge/vla_bridge_node.py` | Parameters, pub/sub, TF, message conversion | yes |
 | `vla_bridge/path_arbiter_node.py` | FollowPath action client | yes |
 | `vla_bridge/chunk_decoding.py` | `(8,4)` → `Waypoint(x, y, yaw)` | no |
-| `vla_bridge/goal_resolution.py` | `Pose2D`, `relative_pose`, `compose_pose`, angle helpers | no |
 | `vla_bridge/context_buffer.py` | 6-frame window on a time stride | no |
 | `vla_bridge/divergence.py` | When a new path justifies a preemption | no |
 | `vla_bridge/policy_client.py` | HTTP and JPEG wire format | no |
 | `vla_bridge/subgoal_walker_node.py` | Route goal in, carrot or turn out | yes |
-| `vla_bridge/subgoal.py` | Route projection, carrot, turn maths, progress | no |
+| `vla_bridge/subgoal.py` | Turn-first maths and progress monitor | no |
 | `config/vla_bridge.yaml` | Every parameter, commented, with units | |
 | `launch/vla_navigation.launch.py` | Server plus both nodes | |
 
-Only the two `*_node.py` files import `rclpy`. Everything else is plain Python
-with unit tests.
+Only the `*_node.py` files import `rclpy`. Everything else is plain Python
+with unit tests. Poses and route geometry (`Pose2D`, `relative_pose`,
+`compose_pose`, route projection, carrot) come from `rl_bridge`'s `poses.py`
+and `routes.py`, so `rl_bridge` must be built in the same workspace.
 
 ## Parameters worth knowing
 
@@ -157,7 +158,7 @@ Past that the roboclaw's `cmd_timeout` watchdog stops the rover.
 ## Build
 
 ```bash
-colcon build --packages-select vla_bridge
+colcon build --packages-up-to vla_bridge   # also builds rl_bridge, which owns the geometry
 source install/setup.bash
 ```
 

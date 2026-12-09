@@ -6,7 +6,7 @@ import io
 import pytest
 import requests
 from PIL import Image
-from vla_bridge.goal_resolution import Pose2D
+from rl_bridge.poses import Pose2D
 from vla_bridge.policy_client import WIRE_SIZE, PolicyClient, encode_jpeg
 
 

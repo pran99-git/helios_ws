@@ -1,16 +1,12 @@
-"""Path-following geometry, borrowed from vla_bridge.
+"""Route geometry, shared with the rover through `rl_bridge.routes`.
 
-`vla_bridge/subgoal.py` already solves this: project a pose onto a polyline,
-measure what is left, and pick a carrot a fixed distance ahead. It states in
-its own docstring that it imports no ROS, and `goal_resolution` beside it is
-stdlib only, so both run unchanged under the training venv.
+`rl_bridge` is the package that ships on the robot, and its `poses` and
+`routes` modules are stdlib only, so the training venv imports them unchanged.
+One definition of route geometry serves the robot and the simulator; a second
+copy would drift.
 
-Importing it rather than copying keeps ONE definition of route geometry for
-the robot and the simulator, which matters because the RL policy is meant to
-follow the same routes `subgoal_walker_node` walks. A second copy would drift.
-
-The cost is that training now depends on a ROS package's source layout. That
-coupling is confined to this module, and `test_route.py` fails loudly if the
+The simulator reaches into the robot package, never the reverse. The path
+insert is confined to this module, and `test_route.py` fails loudly if the
 import breaks or if ROS leaks into those files.
 """
 
@@ -19,16 +15,16 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-#: src/vla_pkg/vla_bridge, which is where the `vla_bridge` package lives.
-VLA_BRIDGE = Path(__file__).resolve().parents[3] / "vla_pkg" / "vla_bridge"
+#: src/rl_pkg/rl_bridge, which is where the `rl_bridge` package lives.
+RL_BRIDGE = Path(__file__).resolve().parents[2] / "rl_bridge"
 
-if not VLA_BRIDGE.is_dir():  # pragma: no cover - a broken checkout
-    raise ImportError(f"vla_bridge not found at {VLA_BRIDGE}")
-if str(VLA_BRIDGE) not in sys.path:
-    sys.path.insert(0, str(VLA_BRIDGE))
+if not RL_BRIDGE.is_dir():  # pragma: no cover - a broken checkout
+    raise ImportError(f"rl_bridge not found at {RL_BRIDGE}")
+if str(RL_BRIDGE) not in sys.path:
+    sys.path.insert(0, str(RL_BRIDGE))
 
-from vla_bridge.goal_resolution import Pose2D, wrap_angle
-from vla_bridge.subgoal import (
+from rl_bridge.poses import Pose2D, wrap_angle
+from rl_bridge.routes import (
     Projection,
     carrot,
     heading_error,

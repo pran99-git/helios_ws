@@ -34,8 +34,6 @@ from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
-from vla_bridge.goal_resolution import Pose2D, yaw_from_quaternion
-from vla_bridge.subgoal import project, route_length
 
 from rl_bridge.contract import (
     LOOKAHEADS,
@@ -54,7 +52,9 @@ from rl_bridge.contract import (
 )
 from rl_bridge.limits import RateLimiter, VelocityLimits
 from rl_bridge.policy import OnnxPolicy
+from rl_bridge.poses import Pose2D, yaw_from_quaternion
 from rl_bridge.retry import Backoff
+from rl_bridge.routes import project, route_length
 
 
 def finite(*values: float) -> bool:

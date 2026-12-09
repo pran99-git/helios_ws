@@ -30,6 +30,9 @@
   <exec_depend>tf2_geometry_msgs</exec_depend>
   <exec_depend>cv_bridge</exec_depend>
   <exec_depend>python3-requests</exec_depend>
+  <!-- Poses and route geometry live in rl_bridge; one definition for both
+       pipelines and the RL simulator. -->
+  <exec_depend>rl_bridge</exec_depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

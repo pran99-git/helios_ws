@@ -29,17 +29,17 @@ from rclpy.duration import Duration
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
-from sensor_msgs.msg import Image
-from std_msgs.msg import String
-
-from vla_bridge.chunk_decoding import DEFAULT_PATH_SPACING, Waypoint, densify
-from vla_bridge.context_buffer import ContextBuffer
-from vla_bridge.goal_resolution import (
+from rl_bridge.poses import (
     Pose2D,
     compose_pose,
     relative_pose,
     yaw_from_quaternion,
 )
+from sensor_msgs.msg import Image
+from std_msgs.msg import String
+
+from vla_bridge.chunk_decoding import DEFAULT_PATH_SPACING, Waypoint, densify
+from vla_bridge.context_buffer import ContextBuffer
 from vla_bridge.policy_client import PolicyClient, encode_jpeg
 
 #: The policy defines no modality for "every goal at once" or "no goal", so

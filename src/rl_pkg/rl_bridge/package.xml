@@ -33,9 +33,6 @@
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>nav2_msgs</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
-  <!-- Route geometry: project onto a polyline, sample a point at an arc
-       length. One definition, shared with subgoal_walker_node. -->
-  <exec_depend>vla_bridge</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <!-- onnxruntime is NOT declared here: it has no apt package and no rosdep
        key on Ubuntu 24.04, so naming it would break `rosdep install` for the

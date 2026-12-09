@@ -3,8 +3,8 @@
 The observation layout, the action scaling and the velocity envelope live in
 `rl_bridge`, the package that ships on the rover, so that the robot's code
 depends on nothing outside its own install. The simulator is therefore the
-side that reaches across, exactly as `envs/route.py` reaches into
-`vla_bridge` for route geometry.
+side that reaches across, exactly as `envs/route.py` does for route
+geometry.
 
 Training and deployment then run the SAME assembly function. The alternative
 is two copies of a 73-value layout that must agree forever, where a
@@ -12,8 +12,8 @@ disagreement is silent: the policy keeps returning plausible twists, it is
 just answering a different question.
 
 This module exists for the path setup. `rl_sim` runs under `.venvs/rl_train`
-with PYTHONPATH stripped, so neither sibling package is importable until the
-two inserts below have happened.
+with PYTHONPATH stripped, so `rl_bridge` is not importable until the insert
+below has happened.
 """
 
 from __future__ import annotations
@@ -21,16 +21,14 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-#: src/rl_pkg/rl_bridge and src/vla_pkg/vla_bridge, the two ROS packages whose
-#: ROS-free modules the simulator shares.
+#: src/rl_pkg/rl_bridge, the ROS package whose ROS-free modules the
+#: simulator shares.
 RL_BRIDGE = Path(__file__).resolve().parents[2] / "rl_bridge"
-VLA_BRIDGE = Path(__file__).resolve().parents[3] / "vla_pkg" / "vla_bridge"
 
-for package in (RL_BRIDGE, VLA_BRIDGE):
-    if not package.is_dir():  # pragma: no cover - a broken checkout
-        raise ImportError(f"{package.name} not found at {package}")
-    if str(package) not in sys.path:
-        sys.path.insert(0, str(package))
+if not RL_BRIDGE.is_dir():  # pragma: no cover - a broken checkout
+    raise ImportError(f"rl_bridge not found at {RL_BRIDGE}")
+if str(RL_BRIDGE) not in sys.path:
+    sys.path.insert(0, str(RL_BRIDGE))
 
 from rl_bridge.contract import (
     I_CARROTS,

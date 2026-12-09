@@ -15,9 +15,9 @@ from dataclasses import dataclass
 
 import requests
 from PIL import Image
+from rl_bridge.poses import Pose2D
 
 from vla_bridge.chunk_decoding import Waypoint, decode_chunk
-from vla_bridge.goal_resolution import Pose2D
 
 #: Largest resolution the model consumes (its CLIP branch). Frames are scaled
 #: to this before the wire, which costs nothing in fidelity and keeps the

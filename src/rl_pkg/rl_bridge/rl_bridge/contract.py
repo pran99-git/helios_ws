@@ -27,10 +27,10 @@ from itertools import pairwise
 from typing import NamedTuple
 
 import numpy as np
-from vla_bridge.goal_resolution import Pose2D
-from vla_bridge.subgoal import point_at_arc, project
 
 from rl_bridge.limits import VelocityLimits
+from rl_bridge.poses import Pose2D
+from rl_bridge.routes import point_at_arc, project
 
 #: Beams the policy sees. The real `/scan` carries 1081 at 40 Hz, far more
 #: than a driving policy can use.
@@ -51,8 +51,8 @@ MIN_RANGE: float = 0.06
 #: Arc lengths ahead of the rover's projection at which the route is sampled,
 #: metres. Three rather than one so the policy can see the route's CURVATURE
 #: and start turning before a corner, not just its immediate direction. The
-#: 1.5 m middle value matches subgoal_walker's DEFAULT_LOOKAHEAD, so the
-#: policy and the VLA walker read the same route the same way.
+#: 1.5 m middle value is `routes.DEFAULT_LOOKAHEAD`, the carrot distance the
+#: VLA's subgoal walker steers by, so both read the route the same way.
 LOOKAHEADS: tuple[float, ...] = (0.5, 1.5, 3.0)
 
 #: Channel offsets for the shipped layout. Named rather than written as

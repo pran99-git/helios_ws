@@ -1,8 +1,7 @@
-"""Express a goal in the robot's body frame.
+"""Planar poses and the frame changes between them.
 
-The policy wants its goal as `(x, y, yaw)` in REP-103 body coordinates, which
-is what `base_link` already is, so the only work is the change of frame from
-whatever common frame the goal and the robot are both known in.
+Body frames follow REP-103 (x forward, y left), which is what `base_link`
+already is. Stdlib only, so the training venv imports it unchanged.
 """
 
 from __future__ import annotations
