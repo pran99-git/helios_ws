@@ -25,7 +25,8 @@ setup(
     entry_points={
         "console_scripts": [
             "cosmos_bridge_node = cosmos_bridge.cosmos_bridge_node:main",
-            "send_goal_image = cosmos_bridge.send_goal_image:main",
+            "send_goal = cosmos_bridge.send_goal:main",
+            "send_goal_image = cosmos_bridge.send_goal:main_image",
         ],
     },
 )

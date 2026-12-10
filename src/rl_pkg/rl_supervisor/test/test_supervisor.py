@@ -148,3 +148,21 @@ def test_nav2_gets_the_longer_window() -> None:
     for t in range(5, 34):
         assert s.tick(4.9, float(t)) == []
     assert s.mode is Mode.NAV2
+
+
+def test_arrival_reports_the_goal_reached_until_the_next_goal() -> None:
+    s = healthy()
+    s.on_goal(3.0, 0.5, 0.0)
+    s.tick(0.1, 1.0)
+    assert (s.mode, s.goal, s.reached) == (Mode.DONE, None, (3.0, 0.5))
+    s.on_goal(5.0, 0.0, 2.0)
+    assert s.reached is None
+    s.on_goal(math.nan, math.nan, 3.0)
+    assert s.reached is None
+
+
+def test_nav2_arrival_reports_the_goal_reached() -> None:
+    s = Supervisor(LIMITS)
+    s.on_goal(3.0, 0.5, 10.0)
+    s.on_nav2_result(True, 11.0)
+    assert s.reached == (3.0, 0.5)

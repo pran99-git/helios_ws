@@ -110,6 +110,7 @@ class Supervisor:
     mode: Mode = Mode.IDLE
     goal: tuple[float, float] | None = None
     reason: str = ""
+    reached: tuple[float, float] | None = None  # goal last arrived at, until the next
     nav2_attempts: int = 0
     rl_status: str = ""
     rl_status_at: float = -math.inf
@@ -148,6 +149,7 @@ class Supervisor:
             )
         cancel = self._cancel_active()
         self.goal = (x, y)
+        self.reached = None
         self.nav2_attempts = 0
         self.progress.reset(now, self.limits.progress_window)
         if self.rl_alive(now):
@@ -161,6 +163,7 @@ class Supervisor:
             return []
         # Nav2 has already finished this attempt, so there is nothing to cancel.
         if succeeded:
+            self.reached = self.goal
             self.mode, self.reason, self.goal = Mode.DONE, "nav2 reached the goal", None
             return []
         return self._wait_for_retry(now, "nav2 failed")
@@ -233,6 +236,7 @@ class Supervisor:
     def _stand_down(self, mode: Mode, reason: str) -> list[Command]:
         cancel = self._cancel_active()
         self.mode, self.reason = mode, reason
+        self.reached = self.goal if mode is Mode.DONE else None
         if mode in (Mode.IDLE, Mode.DONE):
             self.goal = None
         return cancel

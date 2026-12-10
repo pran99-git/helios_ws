@@ -94,6 +94,7 @@ class RlSupervisorNode(Node):
             "mode": s.mode.value,
             "reason": s.reason,
             "goal": s.goal,
+            "reached": s.reached,
             "rl_status": s.rl_status,
         }
         self.status_pub.publish(String(data=json.dumps(report)))

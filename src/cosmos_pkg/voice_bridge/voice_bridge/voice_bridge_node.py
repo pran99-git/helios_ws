@@ -13,12 +13,12 @@ import threading
 from typing import Any
 
 import rclpy
+from cosmos_bridge.commands import parse_command
 from rclpy.node import Node
 from sensor_msgs.msg import Joy
 from std_msgs.msg import String
 
 from voice_bridge.audio import Recorder
-from voice_bridge.commands import parse_command
 from voice_bridge.stt_client import SttError, transcribe
 
 SAMPLE_RATE = 16000  # Hz, what voice_server expects

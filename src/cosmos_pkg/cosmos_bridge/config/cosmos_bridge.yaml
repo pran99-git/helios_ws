@@ -19,9 +19,10 @@ cosmos_bridge:
     image_topic: "/zed/zed_node/rgb/color/rect/image"              # RGB the reasoner sees
     depth_topic: "/zed/zed_node/depth/depth_registered"            # depth aligned to that RGB, metres
     camera_info_topic: "/zed/zed_node/rgb/color/rect/camera_info"  # intrinsics of that RGB
-    goal_text_topic: "/cosmos/goal_text"     # std_msgs/String target; empty string clears
+    goal_text_topic: "/cosmos/goal_text"     # std_msgs/String target; empty or a stop word clears
     goal_image_topic: "/cosmos/goal_image"   # sensor_msgs/CompressedImage, photo of the target; described into a text target
     goal_pose_topic: "/mission/goal_pose"    # rl_supervisor's input; non-finite position = cleared
+    supervisor_status_topic: "/supervisor/status"   # rl_supervisor's JSON report; reaching the goal ends the mission
     decision_topic: "/cosmos/decision"       # JSON: target, command, point, latency, goal, note
 
     map_frame: "map"          # frame goals are published in

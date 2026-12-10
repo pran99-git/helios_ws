@@ -1,4 +1,4 @@
-"""Turns a transcript into a rover command. No ROS imports.
+"""Turns typed or spoken words into a rover command. No ROS imports.
 
 Stopping is matched generously and going strictly. A false stop costs a
 repeated sentence; a false goal sends the rover somewhere nobody asked for.
@@ -11,21 +11,24 @@ from dataclasses import dataclass
 from typing import Literal
 
 # Leading words that address the rover rather than say anything.
-_ADDRESS = ("hey rover", "ok rover", "okay rover", "rover")
+_ADDRESS = ("hey rover", "ok rover", "okay rover", "rover", "please")
 
-# Whisper hears a lone "stop" as "top" and "halt" as "hold", measured on
-# synthesised commands, so those count as stop too.
 _STOP = (
     "stop",
-    "top",
     "halt",
     "hold",
+    "wait",
+    "pause",
     "cancel",
     "abort",
     "stand down",
     "never mind",
     "freeze",
+    "don't move",
 )
+
+# Whisper hears "stop" as "top". Matched whole, so "top shelf" stays a target.
+_MISHEARD_STOP = ("top", "top the rover")
 
 # A goal needs one of these verbs first; anything else is ignored.
 _GO = (
@@ -56,6 +59,15 @@ class Command:
     target: str = ""
 
 
+# How cosmos_bridge's acknowledgement of an image goal starts.
+IMAGE_RECEIPT = "received goal image"
+
+
+def receipt(text: str) -> str:
+    """How cosmos_bridge's acknowledgement of a text goal starts."""
+    return f"received {text!r}"
+
+
 def normalise(transcript: str) -> str:
     """Lower-cases and strips punctuation, keeping words and spaces."""
     words = re.sub(r"[^a-z0-9' ]+", " ", transcript.lower())
@@ -81,8 +93,10 @@ def parse_command(transcript: str) -> Command:
         politeness, e.g. "rover, find the blue bin please" -> "the blue bin".
     """
     text = normalise(transcript)
-    _, text = _strip_prefix(text, _ADDRESS)
-    if _strip_prefix(text, _STOP)[0]:
+    address = "any"
+    while address:
+        address, text = _strip_prefix(text, _ADDRESS)
+    if text in _MISHEARD_STOP or _strip_prefix(text, _STOP)[0]:
         return Command("stop")
     verb, target = _strip_prefix(text, _GO)
     if not verb:

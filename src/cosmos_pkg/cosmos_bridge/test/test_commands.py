@@ -1,5 +1,5 @@
 import pytest
-from voice_bridge.commands import Command, parse_command
+from cosmos_bridge.commands import Command, parse_command
 
 
 @pytest.mark.parametrize(
@@ -21,14 +21,35 @@ def test_goals_keep_the_speakers_wording(heard: str, expected: Command) -> None:
 
 
 @pytest.mark.parametrize(
-    "heard", ["Stop.", "Top.", "Rover, stop.", "Hold.", "Cancel that.", "never mind"]
+    "heard",
+    [
+        "Stop.",
+        "Top.",
+        "Rover, stop.",
+        "Hold.",
+        "Cancel that.",
+        "never mind",
+        "STOP!",
+        "please stop",
+        "Rover, please stop",
+        "wait",
+    ],
 )
 def test_stop_is_matched_generously(heard: str) -> None:
     assert parse_command(heard).kind == "stop"
 
 
 @pytest.mark.parametrize(
-    "heard", ["What time is it?", "", "Go to.", "I think the crate is red", "topology"]
+    "heard",
+    [
+        "What time is it?",
+        "",
+        "Go to.",
+        "I think the crate is red",
+        "topology",
+        "top shelf",
+        "stopwatch",
+    ],
 )
 def test_anything_else_is_ignored(heard: str) -> None:
     assert parse_command(heard).kind == "ignore"

@@ -42,7 +42,9 @@ see the umbrella [README](../README.md).
 | `cosmos_bridge/reasoner_client.py` | HTTP request and response | no |
 | `cosmos_bridge/grounding.py` | Grid to pixel, depth sampling, back-projection, standoff, ray heading | no |
 | `cosmos_bridge/exploration.py` | Frontier choice and the commitment to one frontier | no |
-| `cosmos_bridge/send_goal_image.py` | CLI: publish a photo file as an image goal | yes |
+| `cosmos_bridge/mission.py` | The current target, and when it is reached | no |
+| `cosmos_bridge/commands.py` | Typed or spoken words to a command; shared with `voice_bridge` | no |
+| `cosmos_bridge/send_goal.py` | CLIs `send_goal` and `send_goal_image`: send until acknowledged | yes |
 | `config/cosmos_bridge.yaml` | Every parameter, commented, with units | |
 | `launch/cosmos_bridge.launch.py` | The node with its parameters | |
 
@@ -52,12 +54,13 @@ see the umbrella [README](../README.md).
 
 | Topic | Type | Direction |
 |---|---|---|
-| `/cosmos/goal_text` | `std_msgs/String` | in; empty string clears the target |
+| `/cosmos/goal_text` | `std_msgs/String` | in; empty or a stop word clears the target |
 | `/cosmos/goal_image` | `sensor_msgs/CompressedImage` | in; JPEG or PNG photo of the target, becomes a text target |
 | `/zed/zed_node/rgb/color/rect/image` | `sensor_msgs/Image` | in |
 | `/zed/zed_node/depth/depth_registered` | `sensor_msgs/Image` | in, metres |
 | `/zed/zed_node/rgb/color/rect/camera_info` | `sensor_msgs/CameraInfo` | in |
 | `/mission/goal_pose` | `geometry_msgs/PoseStamped` | out, map frame, read by `rl_supervisor`; non-finite position = cleared |
+| `/supervisor/status` | `std_msgs/String` | in, JSON; `reached` ends the mission |
 | `/cosmos/decision` | `std_msgs/String` | out, JSON per decision |
 | `/exploration/frontiers` | `geometry_msgs/PoseArray` | in, from `frontier_detector` |
 | `/exploration/frontier_edges` | `std_msgs/Float32MultiArray` | in, metres, same order as the poses |
@@ -72,6 +75,20 @@ A decision report:
 `note` says why no goal came out when one did not: target not in view, no
 valid depth at the point, TF unavailable, already within the standoff, or the
 reasoner failed. While exploring it adds how the frontier was chosen.
+
+## A mission: start, stop, arrive
+
+| Event | What happens |
+|---|---|
+| Text or photo goal | The target is set, replacing any earlier one |
+| Empty text, or text starting with a stop word ("stop", "please stop", "cancel", "wait") | Target cleared, goal cancelled; an answer still in flight is dropped |
+| The supervisor reports the target's goal reached, or the target is within the standoff | Target cleared; the rover stays put until the next goal |
+| A frontier is reached | The search goes on |
+
+Send goals with `send_goal`. It repeats the message until the bridge
+acknowledges it in `/cosmos/decision`, and fails with `NOT CONFIRMED`
+otherwise. `ros2 topic pub --once` can exit after reaching only another
+subscriber, such as a bag recorder.
 
 ## Image goals: a photo becomes a phrase
 
@@ -185,6 +202,7 @@ Needs the ZED, TF up to `map`, and the server running. See terminal 9 in
 
 ```bash
 ros2 launch cosmos_bridge cosmos_bridge.launch.py
-ros2 topic pub --once /cosmos/goal_text std_msgs/msg/String "{data: 'the door'}"
+ros2 run cosmos_bridge send_goal the door
+ros2 run cosmos_bridge send_goal stop
 ros2 topic echo /cosmos/decision
 ```

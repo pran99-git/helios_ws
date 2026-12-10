@@ -678,7 +678,7 @@ cd ~/helios_ws/src/cosmos_pkg/cosmos_server && docker compose up -d
 docker compose logs -f        # wait for "Application startup complete"
 
 ros2 launch cosmos_bridge cosmos_bridge.launch.py
-ros2 topic pub --once /cosmos/goal_text std_msgs/msg/String "{data: 'the door'}"
+ros2 run cosmos_bridge send_goal the door      # waits for the bridge to confirm
 ros2 topic echo /cosmos/decision
 ```
 
@@ -707,7 +707,7 @@ and terminal 1's gamepad. Hold **A** (button 0), speak, release:
 python3 -m venv ~/helios_ws/.venvs/voice
 ~/helios_ws/.venvs/voice/bin/pip install -r ~/helios_ws/src/cosmos_pkg/voice_server/requirements.txt
 ~/helios_ws/src/cosmos_pkg/voice_server/download_model.sh     # 141 MB
-colcon build --packages-select voice_bridge --symlink-install
+colcon build --packages-up-to voice_bridge --symlink-install
 
 # each run
 (unset PYTHONPATH; ~/helios_ws/.venvs/voice/bin/python ~/helios_ws/src/cosmos_pkg/voice_server/stt_server.py) &
@@ -723,13 +723,14 @@ ros2 launch voice_bridge voice_bridge.launch.py
 Voice "stop" ends the mission; it is **not** an emergency stop. The e-stop
 stays on the gamepad's L shoulder.
 
-Clear the target with an empty string. Stop the server with
-`docker compose down` to free its ~7.5 GB.
+The mission ends when the rover arrives. Cancel it earlier with
+`ros2 run cosmos_bridge send_goal stop`. If that prints `NOT CONFIRMED`, use the
+e-stop. Stop the server with `docker compose down` to free its ~7.5 GB.
 
 | Check | Expected |
 |---|---|
 | `/cosmos/decision` | one JSON report every 2 s while a target is set |
-| `note` | `goal published`, `target not in view`, or the reason no goal came out |
+| `note` | `goal published`, `target not in view`, `arrived, mission complete`, or the reason no goal came out |
 | `/mission/goal_pose` in RViz | a pose 0.6 m short of the target, facing it |
 
 Details in [`src/cosmos_pkg/README.md`](src/cosmos_pkg/README.md).
@@ -892,7 +893,7 @@ ros2 launch rl_supervisor rl_supervisor.launch.py   # optional: goals on /missio
 (cd ~/helios_ws/src/cosmos_pkg/cosmos_server && docker compose up -d)
 ros2 launch cosmos_bridge cosmos_bridge.launch.py
 ros2 launch mapping_localization_pkg exploration.launch.py selector:=false   # optional: search unknown rooms
-ros2 topic pub --once /cosmos/goal_text std_msgs/msg/String "{data: 'the door'}"
+ros2 run cosmos_bridge send_goal the door                                     # send_goal stop cancels
 ros2 run cosmos_bridge send_goal_image photo.jpg                             # or a photo goal
 ros2 launch voice_bridge voice_bridge.launch.py                              # or voice: hold A, speak (needs voice_server)
 

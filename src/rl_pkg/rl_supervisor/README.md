@@ -77,7 +77,7 @@ move.
 | `/rl/status` | in | `std_msgs/String` | `rl_bridge`'s health line |
 | `/rl/goal_pose` | out | `geometry_msgs/PoseStamped` | Goal for the policy; non-finite stands it down |
 | `navigate_to_pose` | out | `nav2_msgs/NavigateToPose` | Goal for Nav2 |
-| `/supervisor/status` | out | `std_msgs/String` | JSON: `mode`, `reason`, `goal`, `rl_status`, at 2 Hz |
+| `/supervisor/status` | out | `std_msgs/String` | JSON: `mode`, `reason`, `goal`, `reached`, `rl_status`, at 2 Hz |
 
 ---
 

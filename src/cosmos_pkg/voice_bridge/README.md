@@ -13,7 +13,7 @@ Hold the gamepad's talk button, say "go to the red crate", release. The target
                         stt_client ──HTTP──► voice_server (Whisper)
                                    │ "Rover, go to the red crate."
                                    v
-                        commands.parse_command
+                        cosmos_bridge.commands
                 ┌──────────────────┼──────────────────┐
               goto               stop               ignore
                 │                  │                  │
@@ -29,13 +29,14 @@ grounds the target and sends the goal to `rl_supervisor`.
 
 ## Commands
 
-Going is matched strictly and stopping generously: a missed stop costs a
+Parsing lives in `cosmos_bridge/commands.py`, which applies the same stop words
+to typed goals. Going is matched strictly and stopping generously: a missed stop costs a
 repeat, a wrong goal sends the rover somewhere nobody asked for.
 
-| Kind | Starts with (after an optional "rover" / "hey rover") | Example |
+| Kind | Starts with (after an optional "rover", "hey rover" or "please") | Example |
 |---|---|---|
 | goto | go to, go find, drive to, head to, navigate to, take me to, find, look for, search for | "find the blue bin please" -> `the blue bin` |
-| stop | stop, top, halt, hold, cancel, abort, stand down, never mind, freeze | "cancel that" -> empty target |
+| stop | stop, halt, hold, wait, pause, cancel, abort, stand down, never mind, freeze, don't move; or just "top" | "cancel that" -> empty target |
 | ignore | anything else | "what time is it" |
 
 "top" and "hold" are there because Whisper hears a lone "stop" and "halt" that
@@ -47,7 +48,6 @@ e-stop stays on the gamepad.
 | File | What | ROS? |
 |---|---|---|
 | `voice_bridge/voice_bridge_node.py` | Button edges, publishing, a worker thread per utterance | yes |
-| `voice_bridge/commands.py` | Transcript to command | no |
 | `voice_bridge/audio.py` | Recorder around any PCM-to-stdout capture command | no |
 | `voice_bridge/stt_client.py` | HTTP client for voice_server | no |
 | `config/voice_bridge.yaml` | Every parameter, commented, with units | |
@@ -67,7 +67,7 @@ Presses shorter than 0.3 s are dropped as accidental, and recording is cut at
 ## Build and test
 
 ```bash
-colcon build --packages-select voice_bridge --symlink-install
+colcon build --packages-up-to voice_bridge --symlink-install
 cd src/cosmos_pkg/voice_bridge && python3 -m pytest -q test
 ```
 

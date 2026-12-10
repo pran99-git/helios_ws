@@ -5,7 +5,7 @@
 #            TF map -> base_link
 # Produces:  /rl/goal_pose        goal for rl_bridge; non-finite = stand down
 #            navigate_to_pose     Nav2 action goal
-#            /supervisor/status   JSON: mode, reason, goal, last rl status
+#            /supervisor/status   JSON: mode, reason, goal, reached, last rl status
 
 rl_supervisor:
   ros__parameters:
