@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>cosmos_bridge</name>
+  <version>0.1.0</version>
+  <description>
+    ROS adapter for the Cosmos3-Edge reasoner. Sends a camera frame and a text
+    target to the reasoner served by vLLM in cosmos_server, lifts the answered
+    image point through the aligned depth map into the map frame, and
+    publishes a goal short of the target. The reasoner never drives and is
+    never asked whether the way is safe.
+
+    The model runs in a separate Docker container behind an HTTP boundary, so
+    nothing here imports torch. Decision parsing, the HTTP client and the
+    grounding geometry are plain Python beside the node.
+  </description>
+  <maintainer email="upadhyp1@uci.edu">pran</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>builtin_interfaces</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>tf2_geometry_msgs</exec_depend>
+  <exec_depend>cv_bridge</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-requests</exec_depend>
+  <!-- Pose2D and angle helpers shared with the RL stack. -->
+  <exec_depend>rl_bridge</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

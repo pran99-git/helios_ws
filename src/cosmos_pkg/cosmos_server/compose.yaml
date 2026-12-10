@@ -1,0 +1,39 @@
+# Cosmos3-Edge reasoner behind vLLM's OpenAI-compatible API, for cosmos_bridge.
+# Start:  docker compose up -d      Stop:  docker compose down
+# Ready when `docker compose logs -f` prints "Application startup complete" (~2.5 min).
+
+services:
+  cosmos3_edge:
+    image: vllm/vllm-openai:cosmos3   # arm64 build runs on the Orin's sm_87 as-is
+    container_name: cosmos3_edge
+    runtime: nvidia
+    ipc: host                          # vLLM shares tensors through /dev/shm
+    ports:
+      - "127.0.0.1:${PORT}:8000"       # loopback only: the API has no authentication
+    environment:
+      HF_HUB_OFFLINE: "1"              # never contact the Hub at runtime
+    volumes:
+      - ${MODEL_DIR}:/model:ro
+    command:
+      - /model
+      - --served-model-name=cosmos3-edge
+      - --host=0.0.0.0
+      - --port=8000
+      - --max-model-len=${MAX_MODEL_LEN}
+      - --gpu-memory-utilization=${GPU_MEMORY_UTILIZATION}
+      - --max-num-seqs=2               # one live request plus headroom; the bridge never batches
+      # Required for thinking with a schema: without a parser the schema
+      # applies from the first token and the model silently never thinks.
+      - --reasoning-parser=qwen3
+      # Without disable_any_whitespace about 1 answer in 8 pads itself with
+      # whitespace until it hits the token cap. vLLM refuses the switch unless
+      # the backend is named.
+      - '--structured-outputs-config={"backend": "xgrammar", "disable_any_whitespace": true}'
+      - '--mm-processor-kwargs={"do_resize": true, "min_pixels": 4096, "max_pixels": 1048576}'
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      start_period: 300s
+      retries: 3
+    restart: "no"                      # a crashed reasoner must stay down and visible, not loop

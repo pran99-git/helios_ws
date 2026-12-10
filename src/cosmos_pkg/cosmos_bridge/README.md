@@ -1,0 +1,102 @@
+# cosmos_bridge
+
+The ROS side of `cosmos_pkg`. Takes a target as text, asks the Cosmos3-Edge
+reasoner where it is in the current camera frame, and publishes a map goal a
+standoff short of it.
+
+It never drives and never publishes transforms. Its goal topic is not
+consumed by any controller yet; see the umbrella [README](../README.md).
+
+## Architecture
+
+```
+  /cosmos/goal_text ──► target
+                          │   every decision_period (2 s)
+  ZED RGB ─────────────► JPEG ──► reasoner_client.py ──HTTP──► cosmos_server
+                                        │
+                                  decision.py  schema check
+                                        │
+                     goto ◄─────────────┴─────────────► explore
+                       │                                  │
+  ZED depth ──► grounding.py                         decision only
+  camera_info   grid -> pixel -> median depth
+                -> optical-frame point
+                       │
+  TF ─────────► point in map, robot in map
+                       │
+                standoff_goal: 0.6 m short, facing the target
+                       │
+                       v
+                /cosmos/goal_pose          /cosmos/decision (JSON, every tick)
+```
+
+## Files
+
+| File | What | ROS? |
+|---|---|---|
+| `cosmos_bridge/cosmos_bridge_node.py` | Parameters, pub/sub, TF, message conversion | yes |
+| `cosmos_bridge/decision.py` | Answer schema, prompt, parser | no |
+| `cosmos_bridge/reasoner_client.py` | HTTP request and response | no |
+| `cosmos_bridge/grounding.py` | Grid to pixel, depth sampling, back-projection, standoff | no |
+| `config/cosmos_bridge.yaml` | Every parameter, commented, with units | |
+| `launch/cosmos_bridge.launch.py` | The node with its parameters | |
+
+`Pose2D` comes from `rl_bridge.poses`, shared with the RL stack.
+
+## Interfaces
+
+| Topic | Type | Direction |
+|---|---|---|
+| `/cosmos/goal_text` | `std_msgs/String` | in; empty string clears the target |
+| `/zed/zed_node/rgb/color/rect/image` | `sensor_msgs/Image` | in |
+| `/zed/zed_node/depth/depth_registered` | `sensor_msgs/Image` | in, metres |
+| `/zed/zed_node/rgb/color/rect/camera_info` | `sensor_msgs/CameraInfo` | in |
+| `/cosmos/goal_pose` | `geometry_msgs/PoseStamped` | out, map frame; non-finite position = cleared |
+| `/cosmos/decision` | `std_msgs/String` | out, JSON per decision |
+
+A decision report:
+
+```json
+{"target": "the door", "command": "goto", "point": [770, 280],
+ "latency_s": 0.81, "goal": [2.31, -0.42, -0.18], "note": "goal published"}
+```
+
+`note` says why no goal came out when one did not: target not in view, no
+valid depth at the point, TF unavailable, already within the standoff, or the
+reasoner failed.
+
+## Design choices
+
+| Choice | Reason |
+|---|---|
+| Thinking off | Six times slower with thinking on, no better on the rover's frames |
+| Median depth over a window | The answered point can sit on an edge, and stereo depth has holes |
+| Depth and TF at the frame's own timestamp | The answer describes the frame sent, not the scene a second later |
+| Reasoner call in its own callback group | It blocks for about a second; sensor callbacks keep arriving |
+| Standoff goal, facing the target | The point is ON the object; driving to it means driving into it |
+
+## Build
+
+```bash
+colcon build --packages-up-to cosmos_bridge --symlink-install   # also builds rl_bridge
+```
+
+## Test
+
+```bash
+cd src/cosmos_pkg/cosmos_bridge && python3 -m pytest -q test
+```
+
+No ROS context, no server and no GPU needed: the client is tested with the
+transport stubbed out.
+
+## Run
+
+Needs the ZED, TF up to `map`, and the server running. See terminal 9 in
+[`launch_helios.md`](../../../launch_helios.md).
+
+```bash
+ros2 launch cosmos_bridge cosmos_bridge.launch.py
+ros2 topic pub --once /cosmos/goal_text std_msgs/msg/String "{data: 'the door'}"
+ros2 topic echo /cosmos/decision
+```

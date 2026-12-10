@@ -1,0 +1,36 @@
+### Cosmos3-Edge reasoner bridge for the Helios rover.
+#
+# Consumes:  ZED RGB, aligned depth and camera_info; /cosmos/goal_text
+#            TF map -> odom -> base_link -> camera   read only
+# Produces:  /cosmos/goal_pose   geometry_msgs/PoseStamped, map frame
+#            /cosmos/decision    std_msgs/String, JSON report per decision
+#
+# The goal topic is deliberately NOT /rl/goal_pose: nothing drives from this
+# node until the supervisor and the collision monitor are in place.
+
+cosmos_bridge:
+  ros__parameters:
+    base_url: "http://127.0.0.1:8000"   # cosmos_server's vLLM endpoint, loopback
+    model: "cosmos3-edge"               # must match --served-model-name in compose.yaml
+    request_timeout: 5.0                # s; measured answers take 0.8 s median, 2.7 s worst
+    decision_period: 2.0                # s between reasoner requests while a target is set
+
+    image_topic: "/zed/zed_node/rgb/color/rect/image"              # RGB the reasoner sees
+    depth_topic: "/zed/zed_node/depth/depth_registered"            # depth aligned to that RGB, metres
+    camera_info_topic: "/zed/zed_node/rgb/color/rect/camera_info"  # intrinsics of that RGB
+    goal_text_topic: "/cosmos/goal_text"     # std_msgs/String target; empty string clears
+    goal_pose_topic: "/cosmos/goal_pose"     # output goal; non-finite position = cleared
+    decision_topic: "/cosmos/decision"       # JSON: target, command, point, latency, goal, note
+
+    map_frame: "map"          # frame goals are published in
+    base_frame: "base_link"   # robot frame, for the standoff direction
+    standoff: 0.6             # m to stop short of the target; footprint half-diagonal is 0.27 m
+    jpeg_quality: 90          # 0-100, frame encoding for the request
+
+    depth_window: 5           # px half-size of the window the target depth is the median of
+    min_depth: 0.3            # m, nearest depth trusted (ZED 2i minimum range)
+    max_depth: 8.0            # m, farthest depth trusted; stereo error grows with range squared
+    min_valid_depth: 10       # valid pixels the window needs before its median is used
+
+    sensor_timeout: 0.5       # s; an older camera frame skips the decision
+    tf_timeout: 0.2           # s to wait for TF at the frame's timestamp

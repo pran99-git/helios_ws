@@ -1,0 +1,100 @@
+"""What the reasoner may answer, and how its answer is checked.
+
+The reasoner never drives. It names a target point in the camera image, or
+says the target is not in view, and everything downstream treats that as a
+suggestion to verify against depth and the map.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import Any, Final, Literal
+
+#: Side of the square grid the reasoner reports points on. Cosmos3-Edge uses
+#: 0-1000 on both axes regardless of the image's pixel size.
+GRID: Final[int] = 1000
+
+#: JSON schema enforced by vLLM's structured outputs, so a malformed answer
+#: cannot be produced at all rather than being caught afterwards.
+SCHEMA: Final[dict[str, Any]] = {
+    "type": "object",
+    "properties": {
+        "command": {"type": "string", "enum": ["goto", "explore"]},
+        "point": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 0, "maximum": GRID},
+            "minItems": 2,
+            "maxItems": 2,
+        },
+    },
+    "required": ["command", "point"],
+    "additionalProperties": False,
+}
+
+#: Task prompt. "Never guess" keeps the absent-target false positive rate
+#: low, at the price of sometimes answering explore while pointing at the
+#: target; the point is reported either way.
+PROMPT: Final[str] = (
+    "You are the navigation reasoner of an indoor ground rover; this is its camera. "
+    "Target: {target}. If the target is clearly visible, answer goto with the point "
+    "on the target in 0-1000 image coordinates [x, y]. If it is not visible, answer "
+    "explore. Never guess a point for something you cannot see."
+)
+
+
+class DecisionError(ValueError):
+    """The reasoner's answer does not satisfy the schema."""
+
+
+@dataclass(frozen=True)
+class Decision:
+    """One answer from the reasoner.
+
+    Attributes:
+        command: "goto" when the target is in view, "explore" otherwise.
+        point: Target location on the 0-1000 image grid, as (x, y). Present
+            for both commands; meaningful only for goto.
+    """
+
+    command: Literal["goto", "explore"]
+    point: tuple[int, int]
+
+    @property
+    def is_goto(self) -> bool:
+        """Whether the reasoner claims the target is in view."""
+        return self.command == "goto"
+
+
+def parse_decision(text: str) -> Decision:
+    """Validate the reasoner's raw JSON answer.
+
+    Structured outputs already constrain the server, so this guards against a
+    server started without them, or a change to the schema on one side only.
+
+    Args:
+        text: The message content returned by the server.
+
+    Returns:
+        The validated decision.
+
+    Raises:
+        DecisionError: If the text is not JSON or breaks the schema.
+    """
+    try:
+        raw = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise DecisionError(f"not JSON: {exc}") from exc
+    if not isinstance(raw, dict) or set(raw) != {"command", "point"}:
+        raise DecisionError(f"unexpected keys: {raw!r}")
+    command, point = raw["command"], raw["point"]
+    if command not in ("goto", "explore"):
+        raise DecisionError(f"unknown command: {command!r}")
+    if (
+        not isinstance(point, list)
+        or len(point) != 2
+        or not all(isinstance(v, int) and not isinstance(v, bool) for v in point)
+        or not all(0 <= v <= GRID for v in point)
+    ):
+        raise DecisionError(f"point off the 0-{GRID} grid: {point!r}")
+    return Decision(command=command, point=(point[0], point[1]))

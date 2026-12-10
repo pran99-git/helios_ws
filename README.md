@@ -173,7 +173,7 @@ Reading it layer by layer:
 | **Sense** | RoboClaw encoder reads, the ZED 2i (depth, RGB, visual-inertial odometry), the Hokuyo laser | `low_level_control_pkg`, `perception_pkg` |
 | **Estimate: motion** | Wheel odometry and ZED odometry fused by an EKF into one smooth `odom → base_link` | `wheel_odometry`, `custom_covariance`, `sensor_fusion` |
 | **Estimate: place** | Build a map (slam_toolbox in 2D, RTAB-Map in 3D) **or** localize in a saved one (AMCL). Each publishes `map → odom` | `mapping_localization_pkg` |
-| **Decide** | Nav2 plans a route on the map and an MPPI controller follows it, dodging what the laser and camera see. Optionally, the OmniVLA policy turns a sentence or photo into a short path and hands it to the same controller | `navigation_pkg`, `vla_pkg` |
+| **Decide** | Nav2 plans a route on the map and an MPPI controller follows it, dodging what the laser and camera see. Optionally, the OmniVLA policy turns a sentence or photo into a short path and hands it to the same controller. Cosmos3-Edge can name where to go from a sentence; nothing drives from it yet | `navigation_pkg`, `vla_pkg`, `cosmos_pkg` |
 | **Act** | `twist_mux` picks one velocity command by priority; the RoboClaw driver turns it into wheel speeds | `low_level_control_pkg` |
 
 Four ideas make the rest of the repo readable:
@@ -266,6 +266,10 @@ helios_ws/
 │   ├── rl_pkg/                    RL controller  ← a folder, NOT a package
 │   │   ├── rl_sim/                  training simulator and exported policies
 │   │   └── rl_bridge/               the ROS node that drives with the policy
+│   ├── cosmos_pkg/                Goal reasoning  ← a folder, NOT a package
+│   │   ├── cosmos/                  NVIDIA Cosmos docs and cookbooks  (upstream submodule)
+│   │   ├── cosmos_server/           ours: Cosmos3-Edge in vLLM, in Docker, outside ROS
+│   │   └── cosmos_bridge/           ours: the ROS adapter, text target in -> map goal out
 │   └── sim_pkg/                   Gazebo simulation of the rover, for testing
 │                                  the whole stack without the hardware
 ├── models/                        Policy checkpoints, gitignored (415 MB+)
@@ -277,11 +281,11 @@ helios_ws/
 
 Two things to know about this layout:
 
-**`perception_pkg`, `vla_pkg` and `rl_pkg` are plain directories, not ROS
+**`perception_pkg`, `vla_pkg`, `rl_pkg` and `cosmos_pkg` are plain directories, not ROS
 packages.** They group related packages. The real package names, the ones you
 pass to `ros2 launch` and `colcon build --packages-select`, are
 `sensor_fusion`, `wheel_odometry`, `custom_covariance`, `zed_custom_tuning`,
-`custom_config`, `vla_bridge` and `rl_bridge`. Every other top-level folder under `src/` *is* a package.
+`custom_config`, `vla_bridge`, `rl_bridge` and `cosmos_bridge`. Every other top-level folder under `src/` *is* a package.
 
 `omnivla_server` is the odd one out: it is our code, but it is not a ROS
 package and colcon never builds it. It runs under its own Python because
