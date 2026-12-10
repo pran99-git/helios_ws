@@ -31,6 +31,7 @@
        lidar/. Bring-up resolves all three by share path. urg_node2 itself is
        now custom_config's dependency, not ours. -->
   <exec_depend>custom_covariance</exec_depend>
+  <exec_depend>person_obstacles</exec_depend>
   <exec_depend>zed_custom_tuning</exec_depend>
   <exec_depend>custom_config</exec_depend>
 

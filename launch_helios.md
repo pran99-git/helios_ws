@@ -199,12 +199,14 @@ Nav2 by itself.
 
 > **The rover does not move until terminal 2 is up.** The collision monitor
 > slows any command, joystick included, that would bring the rover within
-> 1.2 s of an obstacle, and it stops the rover outright while the laser or the
-> ZED cloud is silent. Moving away from an obstacle is never limited.
+> 1.2 s of an obstacle or into a person's keep-out, and it stops the rover
+> outright while the laser, the ZED cloud or person detection is silent.
+> Moving away from an obstacle is never limited.
 
 | Argument | Default | Effect |
 |---|---|---|
 | `collision_monitor` | `true` | `false` restores the direct path. Wheels off the ground only |
+| `people` | `true` | `false` drops the person keep-out source, as `sim_pkg` does |
 | `driver` | `true` | `false` skips the serial driver, as `sim_pkg` does |
 
 Everything else is in `low_level_control_pkg/config/roboclaw.yaml`,
@@ -232,7 +234,7 @@ ros2 launch sensor_fusion bringup.launch.py
 sense of "down" against gravity at startup. Moving during that prints
 `Gravity alignment issues detected` and starts the run with a worse estimate.
 
-This one launch file starts six things:
+This one launch file starts seven things:
 
 | What | Publishes |
 |---|---|
@@ -240,6 +242,7 @@ This one launch file starts six things:
 | `wheel_odometry_node` | `/wheel/odometry` |
 | ZED 2i wrapper | RGB-D at 30 Hz, `/zed/zed_node/odom`, IMU |
 | `zed_odom_covariance_node` | `/zed/odom_with_cov` |
+| `person_obstacles` | `/people/*`: detected people as obstacles for the costmaps and the collision monitor |
 | Hokuyo `urg_node2` | `/scan` |
 | `ekf_filter_node` | `/odometry/filtered` + TF `odom -> base_link` |
 
@@ -250,12 +253,15 @@ This one launch file starts six things:
 | `rviz` | `false` | `true` opens the sensor-check layout |
 
 First launch after installing the SDK takes several minutes while the ZED
-optimises its AI depth models for this GPU. It only happens once, and the
-camera looks frozen while it runs.
+optimises its AI depth models for this GPU, and about 5 more for the object
+detection model. It only happens once, and the camera looks frozen while it
+runs. **The rover cannot drive until person detection is publishing:** the
+collision monitor treats a silent detector as a reason to stop.
 
 ```bash
 ros2 topic hz /scan                  # ~40 Hz
 ros2 topic hz /odometry/filtered     # ~30 Hz
+ros2 topic hz /people/keep_out       # person detection alive, even with nobody in view
 ros2 run tf2_ros tf2_echo odom base_link
 ```
 
@@ -767,7 +773,7 @@ pgrep -a -f "ros2 launch|roboclaw_driver_node|zed" || echo "clean"
 | `Gravity alignment issues detected` | Rover moved during ZED startup | Keep it still ~5 s while terminal 2 starts, then relaunch |
 | Rover will not move | Deadman not held, or gamepad asleep | Hold R. Check `ros2 topic echo /joy` responds |
 | Rover will not move, and R does nothing | The e-stop is latched | `ros2 topic echo /estop/engaged`. Hold **Start** for a second to clear |
-| Rover will not move, e-stop clear, `/cmd_vel_mux` carries the command | Collision monitor: a sensor is silent, or an obstacle is within 1.2 s of travel | Start terminal 2. The monitor's log says `invalid source` when a sensor is missing; `ros2 topic echo /collision_monitor_state` shows which zone acted |
+| Rover will not move, e-stop clear, `/cmd_vel_mux` carries the command | Collision monitor: a sensor or person detection is silent, an obstacle is within 1.2 s of travel, or a person is within the keep-out | Start terminal 2. The monitor's log says `invalid source` when a source is missing; check `ros2 topic hz /people/keep_out`; `ros2 topic echo /collision_monitor_state` shows which zone acted |
 | Rover rotates back and forth without arriving | `controller_server` aborting on the progress checker, so the behavior tree runs `Spin` and `BackUp` against the controller | Check the log for `Failed to make progress`. `progress_checker` must be `PoseProgressChecker`, which counts rotation as progress |
 | Wheels move wrong direction | Sign or axis mapping | `invert_*` in `roboclaw.yaml` fixes wheels; `invert_vx` etc. in `teleop.yaml` fixes sticks |
 | Two robot positions in RViz | Two nodes publishing one transform | Only one terminal-4 mapper at a time |

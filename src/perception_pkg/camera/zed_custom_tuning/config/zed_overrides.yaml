@@ -124,6 +124,13 @@
             # sooner than the costmap can use them.
             point_cloud_freq: 10.0        # Hz
 
+        object_detection:
+            # People detection feeds person_obstacles, which makes the planner
+            # keep its distance and the collision monitor refuse to close in.
+            # The collision monitor stops the rover if detections stop, so this
+            # must stay on whenever the rover drives.
+            od_enabled: true
+
 # ---------------------------------------------------------------------------
 # Deliberately left at vendor defaults. Recorded so re-opening one of these is
 # a decision rather than a discovery.
@@ -151,8 +158,8 @@
 #       odom1_config, the wrapper's publish_tf is enabled, or RTAB-Map's
 #       odom_topic is pointed at /zed/zed_node/odom.
 #
-#   mapping.mapping_enabled: false / object_detection.od_enabled: false
-#       Separate GPU workloads. Leave off until something consumes their output.
+#   mapping.mapping_enabled: false
+#       Separate GPU workload. Leave off until something consumes its output.
 #
 #   video.auto_exposure_time_range_max: 30000 (vendor default)
 #       Capping the auto-exposure ceiling would reduce motion blur: at HD720

@@ -17,9 +17,10 @@ collision monitor before it reaches the driver:
                      twist_mux ──► /cmd_vel_mux ──► collision_monitor ──► /cmd_vel
 
 The collision monitor slows any command that would bring the footprint within
-1.2 s of an obstacle seen by the laser or the ZED cloud, whoever sent it, and
-stops the rover if either sensor goes silent. So with this layer on, the
-rover only moves while the sensors (terminal 2) are running.
+1.2 s of an obstacle seen by the laser or the ZED cloud, or into a detected
+person's keep-out disk, whoever sent it. It stops the rover if any of those
+sources goes silent, so with this layer on the rover only moves while the
+sensors and person detection (terminal 2) are running.
 
 The joystick outranks autonomy, so grabbing it overrides Nav2 without having
 to shut the nav stack down. It lives here rather than in a launch file of its
@@ -39,6 +40,9 @@ collision_monitor:=false restores the direct twist_mux -> /cmd_vel path, for
 bench work with the wheels off the ground and no sensors running. Never drive
 on the floor with it off.
 
+people:=false drops the person keep-out source, for simulation, which has no
+person detection. On the rover a silent detector stops the rover instead.
+
 driver:=false starts twist_mux and the e-stop without the serial driver. That
 is how sim_pkg runs this layer: its simulated driver stands in for the
 RoboClaws, and the mux and e-stop above it stay the rover's own.
@@ -52,6 +56,7 @@ from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description() -> LaunchDescription:
@@ -76,6 +81,17 @@ def generate_launch_description() -> LaunchDescription:
         ]
     )
 
+    sources = ParameterValue(
+        PythonExpression(
+            [
+                "['scan', 'zed_cloud', 'people'] if '",
+                LaunchConfiguration("people"),
+                "'.lower() == 'true' else ['scan', 'zed_cloud']",
+            ]
+        ),
+        value_type=list[str],
+    )
+
     return LaunchDescription(
         [
             DeclareLaunchArgument(
@@ -87,6 +103,11 @@ def generate_launch_description() -> LaunchDescription:
                 "collision_monitor",
                 default_value="true",
                 description="Pass every command through the collision monitor; false only for bench work",
+            ),
+            DeclareLaunchArgument(
+                "people",
+                default_value="true",
+                description="Keep the footprint out of detected people's space; false only in simulation",
             ),
             Node(
                 package="low_level_control_pkg",
@@ -109,7 +130,7 @@ def generate_launch_description() -> LaunchDescription:
                 executable="collision_monitor",
                 name="collision_monitor",
                 output="screen",
-                parameters=[monitor_config],
+                parameters=[monitor_config, {"observation_sources": sources}],
                 condition=monitor_on,
             ),
             # collision_monitor is a lifecycle node: it does nothing until

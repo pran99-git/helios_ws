@@ -1,0 +1,28 @@
+# Turns ZED person detections into obstacle disks.
+#
+# Consumes:  /zed/zed_node/obj_det/objects   zed_msgs/ObjectsStamped, camera frame
+# Produces:  /people/personal_space  disk per person, costmap people_layer marks it
+#            /people/clearing        ring around the rover, people_layer clears through it
+#            /people/keep_out        smaller disk per person, collision monitor source
+
+person_obstacles:
+  ros__parameters:
+    objects_topic: "/zed/zed_node/obj_det/objects"   # ZED wrapper object detection output
+    base_frame: "base_link"            # frame the clouds are published in
+    person_label: "PERSON"             # ZED class name for people, as the wrapper sends it; case ignored
+    min_confidence: 50.0               # 0-100; the ZED's own class threshold applies first
+    max_range: 8.0                     # m from the camera; farther detections are ignored
+    # Planner keeps the footprint outside this disk, so it routes around the
+    # person with room to spare, or finds no route and the rover waits.
+    personal_space_radius: 0.6         # m from the person's centre
+    # The collision monitor will not let the footprint into this disk,
+    # whoever drives. Smaller than personal space so the planner's route
+    # never trips it in normal driving.
+    keep_out_radius: 0.45              # m from the person's centre
+    point_spacing: 0.04                # m between disk points; below the 0.05 m costmap cell
+    clearing_radius: 6.0               # m; people_layer forgets disks inside this each cycle
+    point_height: 0.12                 # m above base_link; inside every consumer's height band
+    tf_timeout: 0.1                    # s to wait for camera -> base transform
+    personal_space_topic: "people/personal_space"   # sensor_msgs/PointCloud2
+    keep_out_topic: "people/keep_out"               # sensor_msgs/PointCloud2
+    clearing_topic: "people/clearing"               # sensor_msgs/PointCloud2

@@ -6,9 +6,9 @@ is. The layer stops there: it produces `/odometry/filtered` and hands off to
 `mapping_localization_pkg`.
 
 > **`perception_pkg` is a directory, not a ROS package.** There is no
-> `package.xml` here. It groups seven things: five ROS packages you build and
+> `package.xml` here. It groups eight things: six ROS packages you build and
 > launch by name (`sensor_fusion`, `wheel_odometry`, `custom_covariance`,
-> `zed_custom_tuning`, `custom_config`) and two third-party drivers vendored as
+> `person_obstacles`, `zed_custom_tuning`, `custom_config`) and two third-party drivers vendored as
 > git submodules. `colcon` finds the packages nested inside automatically,
 > however deep.
 
@@ -27,6 +27,8 @@ perception_pkg/
 │   ├── zed-ros2-wrapper/    git submodule: Stereolabs ZED 2i driver
 │   ├── custom_covariance/   ROS package, OURS. Fixes the ZED's missing
 │   │                        twist covariance before the EKF sees it.
+│   ├── person_obstacles/    ROS package, OURS. Turns ZED person detections
+│   │                        into obstacles the rover keeps its distance from.
 │   └── zed_custom_tuning/   ROS package, OURS. Our departures from
 │                            Stereolabs' shipped parameter defaults.
 └── lidar/
@@ -41,10 +43,11 @@ the same internal boundary: the submodule is vendor content that
 safe to edit. Anything we write about a sensor belongs on our side of that line.
 That is the whole reason those packages exist.
 
-`camera/` has two of ours rather than one because the camera needs two
-different kinds of thing: a *running node* (`custom_covariance`) and a *config
-layer* (`zed_custom_tuning`). Folding them together would produce a package
-whose name could not honestly describe its contents.
+`camera/` has three of ours because the camera needs different kinds of
+thing: two *running nodes* with unrelated jobs (`custom_covariance`,
+`person_obstacles`) and a *config layer* (`zed_custom_tuning`). Folding them
+together would produce a package whose name could not honestly describe its
+contents.
 
 What stays in `sensor_fusion/` is the fusion layer itself: the EKF, its config,
 the whole-stack bring-up, and the one RViz layout that spans both sensors.
@@ -59,6 +62,7 @@ packages below it.
 | `sensor_fusion` | [README](sensor_fusion/README.md): the EKF, transform ownership, bring-up |
 | `wheel_odometry` | [README](wheel_odometry/README.md): mecanum kinematics, calibration |
 | `custom_covariance` | [README](camera/custom_covariance/README.md): why the ZED's odometry must be republished before the EKF can fuse it |
+| `person_obstacles` | [README](camera/person_obstacles/README.md): people as costmap obstacles and a collision monitor keep-out |
 | `zed_custom_tuning` | [README](camera/zed_custom_tuning/README.md): our ZED parameter overrides, and which ones the wrapper silently ignores |
 | `custom_config` | [README](lidar/custom_config/README.md): why the Hokuyo's parameters and launch live outside the submodule |
 | ZED wrapper | Upstream [README](camera/zed-ros2-wrapper/README.md) |
@@ -195,7 +199,7 @@ To build only this layer:
 
 ```bash
 colcon build --packages-select wheel_odometry sensor_fusion \
-    custom_covariance zed_custom_tuning custom_config --symlink-install
+    custom_covariance person_obstacles zed_custom_tuning custom_config --symlink-install
 ```
 
 The two drivers build from their submodule sources as part of the normal

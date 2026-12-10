@@ -394,6 +394,24 @@ raytracing clears them.
 > is set to `REDUCED` to halve that, which loses nothing when everything ends
 > up in 0.05 m cells anyway.
 
+### People: `people_layer`
+
+Both costmaps carry a third layer, fed by
+[`person_obstacles`](../perception_pkg/camera/person_obstacles/README.md).
+Every person the ZED detects becomes a lethal disk of radius 0.6 m, so the
+planner routes around them with room to spare. When the gap is too narrow
+there is no route, and the rover waits for them to move.
+
+| Source | Marks or clears | What it is |
+|---|---|---|
+| `people` (`/people/personal_space`) | marks | A filled disk per person, at 0.12 m above `base_link` |
+| `people_clearing` (`/people/clearing`) | clears | A 6 m ring round the rover; its rays wipe the layer each cycle |
+
+It is a separate `ObstacleLayer` so that wiping it each cycle forgets people
+who have left without erasing real obstacles. Each source sets its own
+`min_obstacle_height` and `max_obstacle_height`: their Jazzy default is 0.0,
+which silently drops every point.
+
 ### What this still does not fix
 
 | Limitation | Consequence |
@@ -402,7 +420,6 @@ raytracing clears them.
 | Stereo has a near blind zone (~0.25 m) | Nothing is seen right at the bumper. Costmap memory covers most of this, since you normally see an object before you get that close |
 | **Global** costmap is still `scan` only | The planner routes through low obstacles and MPPI has to fight it locally. Add `zed_cloud` to the global `obstacle_layer` if that becomes a problem, but keep the range short: a non-rolling costmap keeps noise forever |
 | Not in the slam_toolbox map | slam_toolbox consumes `/scan` only, so a saved map never contains low obstacles. For *permanent* low structure, paint it into the `.pgm` by hand so the planner sees it |
-| No `collision_monitor` | There is no independent last-resort stop below the controller |
 | Glass and low-contrast surfaces | Missed by the laser, and often by stereo too |
 
 ---

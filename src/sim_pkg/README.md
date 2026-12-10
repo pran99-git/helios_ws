@@ -41,7 +41,8 @@ anything that runs here runs on the rover the same way.
 | Laser | Hokuyo via `urg_node2` | Gazebo `gpu_lidar` on the URDF's `laser` frame |
 | Camera | ZED 2i wrapper | Gazebo RGB-D, depth cloud and IMU, on the ZED topics |
 | Visual odometry | ZED positional tracking | `vio_sim_node`: true twist plus noise |
-| twist_mux, e-stop | real | real (`roboclaw_driver.launch.py driver:=false`) |
+| twist_mux, e-stop, collision monitor | real | real (`roboclaw_driver.launch.py driver:=false`) |
+| Person detection | ZED object detection + `person_obstacles` | none: the collision monitor runs without its people source |
 | Wheel odometry, covariance, EKF | real | real |
 | Mappers, Nav2, VLA, RL, exploration | real | real |
 
@@ -179,6 +180,7 @@ stack, start another instance with `mapper:=none nav:=false`.
 | Exploration | `stack.launch.py explore:=true` |
 | Spawn elsewhere | `sim.launch.py x:=7.0 y:=-2.0 yaw:=3.14` |
 | No Gazebo window | `sim.launch.py gui:=false` |
+| Test with a person source | `sim.launch.py people:=true`, plus something publishing `/zed/zed_node/obj_det/objects` and `person_obstacles` |
 
 Goals go to the same topics as on the rover (`/goal_pose`, `/rl/goal_pose`,
 `/vla/route_goal`, `/vla/goal_text`). Drive by keyboard through the joystick

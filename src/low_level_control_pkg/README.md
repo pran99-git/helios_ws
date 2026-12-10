@@ -353,7 +353,9 @@ Recompute these whenever `max_vx` or `drive_accel` changes. The numbers are in
 if the gamepad enumerates elsewhere.
 
 `collision_monitor:=false`, on either launch file above that starts the driver,
-restores the direct `twist_mux` -> `/cmd_vel` path. The monitor stops the rover
+restores the direct `twist_mux` -> `/cmd_vel` path. `people:=false` keeps the
+monitor but drops its person source, which `sim_pkg` uses since Gazebo has no
+person detection. The monitor stops the rover
 while the sensors are silent, so a bench test without the perception stack
 needs it off. Wheels off the ground only.
 
@@ -574,7 +576,8 @@ driving: the joystick, the RL policy or Nav2.
 | Slows before contact | Each command is simulated forward; speed is capped at (distance to contact) / 1.2 s |
 | Never traps the rover | Only motion TOWARD an obstacle is limited; backing away is free |
 | Covers strafing and rotation | The simulation uses the full twist and the footprint's corners |
-| Fails safe | Laser or ZED cloud silent for 1 s, or TF missing: the rover is stopped |
+| Keeps off people | `/people/keep_out` from `person_obstacles`: the footprint never enters 0.45 m of a person's centre |
+| Fails safe | Laser, ZED cloud or person detection silent for 1 s, or TF missing: the rover is stopped |
 | Sees low and high obstacles | ZED cloud from 36 mm above the floor to 0.5 m above the axle |
 
 Measured in `sim_pkg`, driving at a wall at 0.35 m/s: full speed until about

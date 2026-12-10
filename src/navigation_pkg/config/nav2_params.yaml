@@ -449,7 +449,7 @@ global_costmap:
       # wheel extremities (wheels reach x=+-0.186 and y=+-0.1875 in base.xacro)
       # and a circumscribing circle would refuse gaps it actually fits through.
       footprint: "[[0.19, 0.19], [0.19, -0.19], [-0.19, -0.19], [-0.19, 0.19]]"
-      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      plugins: ["static_layer", "obstacle_layer", "people_layer", "inflation_layer"]
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: true   # latched /map from the mapper
@@ -468,6 +468,33 @@ global_costmap:
           obstacle_min_range: 0.05    # m
           raytrace_max_range: 9.0     # m, clears slightly beyond what it marks
           raytrace_min_range: 0.05    # m
+      people_layer:
+        # Its own layer, so clearing it each cycle never erases real obstacles.
+        # The clearing ring wipes every cell within 6 m, then the current
+        # person disks are marked again: people who left are forgotten at once.
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: people people_clearing
+        people:
+          topic: /people/personal_space   # disk per person, from person_obstacles
+          data_type: "PointCloud2"
+          marking: true
+          clearing: false
+          # Per-source heights default to 0.0 and would drop every point.
+          # person_obstacles publishes at 0.12 m above base_link.
+          min_obstacle_height: 0.0     # m
+          max_obstacle_height: 0.30    # m
+          obstacle_max_range: 8.0      # m from base_link
+          obstacle_min_range: 0.0      # m
+        people_clearing:
+          topic: /people/clearing      # ring around the rover, from person_obstacles
+          data_type: "PointCloud2"
+          marking: false
+          clearing: true
+          min_obstacle_height: 0.0     # m, the ring is at 0.12 m too
+          max_obstacle_height: 0.30    # m
+          raytrace_max_range: 6.5      # m, past the 6 m ring
+          raytrace_min_range: 0.0      # m
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         inflation_radius: 0.45        # m, ~1.7x the 0.27 m circumscribed radius
@@ -496,7 +523,7 @@ local_costmap:
       height: 4                       # m
       resolution: 0.05                # m/cell
       footprint: "[[0.19, 0.19], [0.19, -0.19], [-0.19, -0.19], [-0.19, 0.19]]"
-      plugins: ["obstacle_layer", "inflation_layer"]
+      plugins: ["obstacle_layer", "people_layer", "inflation_layer"]
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: true
@@ -546,6 +573,33 @@ local_costmap:
           obstacle_min_range: 0.25    # m, the ZED cannot resolve depth closer
           raytrace_max_range: 3.0     # m, clears slightly beyond what it marks
           raytrace_min_range: 0.25    # m
+      people_layer:
+        # Its own layer, so clearing it each cycle never erases real obstacles.
+        # The clearing ring wipes every cell within 6 m, then the current
+        # person disks are marked again: people who left are forgotten at once.
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: people people_clearing
+        people:
+          topic: /people/personal_space   # disk per person, from person_obstacles
+          data_type: "PointCloud2"
+          marking: true
+          clearing: false
+          # Per-source heights default to 0.0 and would drop every point.
+          # person_obstacles publishes at 0.12 m above base_link.
+          min_obstacle_height: 0.0     # m
+          max_obstacle_height: 0.30    # m
+          obstacle_max_range: 8.0      # m from base_link
+          obstacle_min_range: 0.0      # m
+        people_clearing:
+          topic: /people/clearing      # ring around the rover, from person_obstacles
+          data_type: "PointCloud2"
+          marking: false
+          clearing: true
+          min_obstacle_height: 0.0     # m, the ring is at 0.12 m too
+          max_obstacle_height: 0.30    # m
+          raytrace_max_range: 6.5      # m, past the 6 m ring
+          raytrace_min_range: 0.0      # m
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         inflation_radius: 0.45        # m

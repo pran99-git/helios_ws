@@ -38,6 +38,7 @@ def generate_launch_description():
     zed_pkg = get_package_share_directory("zed_wrapper")
     fusion_pkg = get_package_share_directory("sensor_fusion")
     zed_cov_pkg = get_package_share_directory("custom_covariance")
+    people_pkg = get_package_share_directory("person_obstacles")
     zed_tune_pkg = get_package_share_directory("zed_custom_tuning")
     lidar_pkg = get_package_share_directory("custom_config")
 
@@ -147,6 +148,20 @@ def generate_launch_description():
                 output="screen",
                 parameters=[
                     os.path.join(zed_cov_pkg, "config", "zed_odom_covariance.yaml")
+                ],
+                condition=IfCondition(use_camera),
+            ),
+            # 3c) People as obstacles. Turns the ZED's person detections into
+            # disks the costmaps route around and the collision monitor keeps
+            # out of. Without the camera there are no detections, and the
+            # collision monitor's people source stops the rover by design.
+            Node(
+                package="person_obstacles",
+                executable="person_obstacles_node",
+                name="person_obstacles",
+                output="screen",
+                parameters=[
+                    os.path.join(people_pkg, "config", "person_obstacles.yaml")
                 ],
                 condition=IfCondition(use_camera),
             ),

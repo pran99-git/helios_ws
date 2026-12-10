@@ -101,8 +101,12 @@ deliberately left alone**, so re-opening one of those is a decision rather than 
 rediscovery: `depth_mode`, `depth_confidence` / `depth_texture_conf` (tried and
 reverted: it cut flying pixels and starved loop closure 5x),
 `area_memory` (re-examined and confirmed, with numbers), `mapping_enabled`,
-`od_enabled`, and `video.auto_exposure_time_range_max` (added and reverted
-un-validated; the arithmetic still looks right).
+and `video.auto_exposure_time_range_max` (added and reverted un-validated; the
+arithmetic still looks right).
+
+`object_detection.od_enabled` is switched **on**: person detection feeds
+[`person_obstacles`](../person_obstacles/README.md), and the collision monitor
+stops the rover if it goes silent.
 
 Only values we actually change are listed. Copying a vendor default in "for
 reference" silently pins it, and a future submodule bump that improves that

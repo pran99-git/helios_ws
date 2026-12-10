@@ -233,9 +233,10 @@ talking:
 
 The mux's winner then passes the **collision monitor**, which slows any
 command that would bring the footprint within 1.2 s of an obstacle seen by the
-laser or the ZED cloud, joystick included, and never limits moving away. It
-stops the rover if either sensor goes silent, so **nothing drives without
-terminal 2 running**.
+laser or the ZED cloud, or would enter a detected person's keep-out disk,
+joystick included, and never limits moving away. It stops the rover if a
+sensor or person detection goes silent, so **nothing drives without terminal 2
+running**.
 
 The lock is a heartbeat: `estop_node` keeps saying "clear" at 20 Hz, and if it
 stops, the mux engages the lock on its own. So if `estop_node` is not running,

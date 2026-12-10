@@ -104,6 +104,11 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument(
                 "yaw", default_value="0.0", description="Spawn heading, rad"
             ),
+            DeclareLaunchArgument(
+                "people",
+                default_value="false",
+                description="Collision monitor keeps out of /people/keep_out; needs a person source, which the sim lacks",
+            ),
             # Applies to every node below, the included launch files' too.
             SetParameter(name="use_sim_time", value=True),
             # The URDF's package://helios_description meshes resolve against
@@ -157,7 +162,10 @@ def generate_launch_description() -> LaunchDescription:
                 PythonLaunchDescriptionSource(
                     os.path.join(low_level, "launch", "roboclaw_driver.launch.py")
                 ),
-                launch_arguments={"driver": "false"}.items(),
+                launch_arguments={
+                    "driver": "false",
+                    "people": LaunchConfiguration("people"),
+                }.items(),
             ),
             # The RoboClaw stand-in reads the rover's own roboclaw.yaml first,
             # then the simulation-only values.

@@ -3,6 +3,7 @@
 # Consumes:  /cmd_vel_mux    twist_mux's winner: joystick, RL, Nav2 or e-stop zeros
 #            /scan           Hokuyo, sees obstacles at the laser plane
 #            ZED point cloud sees obstacles below and above the laser plane
+#            /people/keep_out  a disk around every detected person (person_obstacles)
 #            TF odom -> base_link
 # Produces:  /cmd_vel        the only thing the RoboClaw driver listens to
 #
@@ -11,8 +12,12 @@
 # AWAY from an obstacle is never limited, so the rover cannot trap itself
 # against a wall, which a plain stop zone around the body would do.
 #
-# Fail-safe: if either sensor goes silent for source_timeout, the monitor
-# stops the rover. Driving therefore needs the sensors running (terminal 2).
+# Fail-safe: if any source goes silent for source_timeout, the monitor stops
+# the rover. Driving therefore needs the sensors and person detection running
+# (terminal 2). The launch file drops the people source in simulation.
+#
+# A person whose keep-out disk already overlaps the footprint freezes the
+# rover in every direction until they step back: stop and wait.
 
 collision_monitor:
   ros__parameters:
@@ -45,7 +50,7 @@ collision_monitor:
       polygon_pub_topic: "collision_monitor/footprint"  # geometry_msgs/PolygonStamped for RViz
       enabled: true
 
-    observation_sources: ["scan", "zed_cloud"]
+    observation_sources: ["scan", "zed_cloud", "people"]   # the launch file drops "people" with people:=false
     scan:
       type: "scan"
       topic: "/scan"
@@ -58,5 +63,13 @@ collision_monitor:
       # enough to catch a shoe and high enough to ignore stereo floor noise.
       min_height: -0.040                # m above base_link
       max_height: 0.50                  # m above base_link; tabletops the laser passes under
+      use_global_height: false          # heights relative to base_frame_id
+      enabled: true
+    people:
+      type: "pointcloud"
+      topic: "/people/keep_out"
+      # person_obstacles publishes its disks at 0.12 m above base_link.
+      min_height: 0.0                   # m above base_link
+      max_height: 0.30                  # m above base_link
       use_global_height: false          # heights relative to base_frame_id
       enabled: true
