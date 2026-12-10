@@ -75,3 +75,14 @@ def test_an_empty_answer_is_a_reasoner_error() -> None:
         pytest.raises(ReasonerError),
     ):
         client.decide(b"x", "the door")
+
+
+def test_exploration_asks_for_a_point_only() -> None:
+    client = make_client()
+    body = client.explore_body(b"jpeg", "the kitchen")
+    assert body["response_format"]["json_schema"]["schema"]["required"] == ["point"]
+    assert "searching for the kitchen" in body["messages"][0]["content"][1]["text"]
+    with mock.patch.object(
+        client._session, "post", return_value=reply('{"point":[600,480]}')
+    ):
+        assert client.explore_point(b"jpeg", "the kitchen") == (600, 480)

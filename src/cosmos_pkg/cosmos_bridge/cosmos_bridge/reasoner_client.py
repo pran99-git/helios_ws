@@ -7,15 +7,19 @@ completion carrying the camera frame as a base64 data URL.
 from __future__ import annotations
 
 import base64
+from typing import Any
 
 import requests
 
 from cosmos_bridge.decision import (
+    EXPLORE_PROMPT,
+    EXPLORE_SCHEMA,
     PROMPT,
     SCHEMA,
     Decision,
     DecisionError,
     parse_decision,
+    parse_explore_point,
 )
 
 
@@ -44,7 +48,17 @@ class ReasonerClient:
         self._session = requests.Session()
 
     def request_body(self, jpeg: bytes, target: str) -> dict:
-        """Build the chat completion request for one frame and target.
+        """Build the "where is the target" request for one frame."""
+        return self._body(jpeg, PROMPT.format(target=target), "decision", SCHEMA)
+
+    def explore_body(self, jpeg: bytes, target: str) -> dict:
+        """Build the "which way to look for the target" request for one frame."""
+        return self._body(
+            jpeg, EXPLORE_PROMPT.format(target=target), "explore", EXPLORE_SCHEMA
+        )
+
+    def _body(self, jpeg: bytes, text: str, name: str, schema: dict[str, Any]) -> dict:
+        """Build one chat completion request with a schema-constrained answer.
 
         Thinking is off: measured on the rover's own frames it was six times
         slower and grounded no better.
@@ -57,7 +71,7 @@ class ReasonerClient:
                     "role": "user",
                     "content": [
                         {"type": "image_url", "image_url": {"url": image_url}},
-                        {"type": "text", "text": PROMPT.format(target=target)},
+                        {"type": "text", "text": text},
                     ],
                 }
             ],
@@ -66,7 +80,7 @@ class ReasonerClient:
             "chat_template_kwargs": {"enable_thinking": False},
             "response_format": {
                 "type": "json_schema",
-                "json_schema": {"name": "decision", "schema": SCHEMA},
+                "json_schema": {"name": name, "schema": schema},
             },
         }
 
@@ -77,15 +91,30 @@ class ReasonerClient:
             ReasonerError: On a transport failure, an HTTP error, or an
                 answer that breaks the schema.
         """
+        content = self._post(self.request_body(jpeg, target))
         try:
-            response = self._session.post(
-                self._url, json=self.request_body(jpeg, target), timeout=self._timeout
-            )
+            return parse_decision(content)
+        except DecisionError as exc:
+            raise ReasonerError(str(exc)) from exc
+
+    def explore_point(self, jpeg: bytes, target: str) -> tuple[int, int]:
+        """Ask where in the frame to head to find `target`, as a 0-1000 grid point.
+
+        Raises:
+            ReasonerError: As for decide.
+        """
+        content = self._post(self.explore_body(jpeg, target))
+        try:
+            return parse_explore_point(content)
+        except DecisionError as exc:
+            raise ReasonerError(str(exc)) from exc
+
+    def _post(self, body: dict) -> str:
+        """Send one request and return the answer text."""
+        try:
+            response = self._session.post(self._url, json=body, timeout=self._timeout)
             response.raise_for_status()
             content = response.json()["choices"][0]["message"]["content"]
         except (requests.RequestException, KeyError, IndexError, ValueError) as exc:
             raise ReasonerError(str(exc)) from exc
-        try:
-            return parse_decision(content or "")
-        except DecisionError as exc:
-            raise ReasonerError(str(exc)) from exc
+        return content or ""

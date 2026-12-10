@@ -17,18 +17,29 @@ GRID: Final[int] = 1000
 
 #: JSON schema enforced by vLLM's structured outputs, so a malformed answer
 #: cannot be produced at all rather than being caught afterwards.
+POINT_SCHEMA: Final[dict[str, Any]] = {
+    "type": "array",
+    "items": {"type": "integer", "minimum": 0, "maximum": GRID},
+    "minItems": 2,
+    "maxItems": 2,
+}
+
 SCHEMA: Final[dict[str, Any]] = {
     "type": "object",
     "properties": {
         "command": {"type": "string", "enum": ["goto", "explore"]},
-        "point": {
-            "type": "array",
-            "items": {"type": "integer", "minimum": 0, "maximum": GRID},
-            "minItems": 2,
-            "maxItems": 2,
-        },
+        "point": POINT_SCHEMA,
     },
     "required": ["command", "point"],
+    "additionalProperties": False,
+}
+
+#: Exploration answer: a point only. Offered a "none" option, the model chose
+#: it for every rover frame, so the question cannot be declined.
+EXPLORE_SCHEMA: Final[dict[str, Any]] = {
+    "type": "object",
+    "properties": {"point": POINT_SCHEMA},
+    "required": ["point"],
     "additionalProperties": False,
 }
 
@@ -40,6 +51,18 @@ PROMPT: Final[str] = (
     "Target: {target}. If the target is clearly visible, answer goto with the point "
     "on the target in 0-1000 image coordinates [x, y]. If it is not visible, answer "
     "explore. Never guess a point for something you cannot see."
+)
+
+
+#: Asked only when the target is not in view. On rover frames the answers are
+#: centre-biased and sometimes land on furniture, so the point is used only as
+#: a direction to rank frontiers the classical stack already found passable.
+EXPLORE_PROMPT: Final[str] = (
+    "You are the navigation reasoner of an indoor ground rover; this is its camera. "
+    "The rover is searching for {target}, which is not in view. Which way should it "
+    "explore? Choose the passage, doorway or gap between objects that leads out of "
+    "view and is most likely to lead to {target}, and point at the floor at its "
+    "entrance in 0-1000 image coordinates [x, y]."
 )
 
 
@@ -87,9 +110,35 @@ def parse_decision(text: str) -> Decision:
         raise DecisionError(f"not JSON: {exc}") from exc
     if not isinstance(raw, dict) or set(raw) != {"command", "point"}:
         raise DecisionError(f"unexpected keys: {raw!r}")
-    command, point = raw["command"], raw["point"]
+    command = raw["command"]
     if command not in ("goto", "explore"):
         raise DecisionError(f"unknown command: {command!r}")
+    return Decision(command=command, point=_grid_point(raw["point"]))
+
+
+def parse_explore_point(text: str) -> tuple[int, int]:
+    """Validate the reasoner's raw JSON answer to the exploration question.
+
+    Args:
+        text: The message content returned by the server.
+
+    Returns:
+        The point on the 0-1000 grid, as (x, y).
+
+    Raises:
+        DecisionError: If the text is not JSON or breaks the schema.
+    """
+    try:
+        raw = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise DecisionError(f"not JSON: {exc}") from exc
+    if not isinstance(raw, dict) or set(raw) != {"point"}:
+        raise DecisionError(f"unexpected keys: {raw!r}")
+    return _grid_point(raw["point"])
+
+
+def _grid_point(point: Any) -> tuple[int, int]:
+    """Checks a point is two integers on the 0-1000 grid."""
     if (
         not isinstance(point, list)
         or len(point) != 2
@@ -97,4 +146,4 @@ def parse_decision(text: str) -> Decision:
         or not all(0 <= v <= GRID for v in point)
     ):
         raise DecisionError(f"point off the 0-{GRID} grid: {point!r}")
-    return Decision(command=command, point=(point[0], point[1]))
+    return point[0], point[1]

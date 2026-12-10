@@ -34,3 +34,20 @@ cosmos_bridge:
 
     sensor_timeout: 0.5       # s; an older camera frame skips the decision
     tf_timeout: 0.2           # s to wait for TF at the frame's timestamp
+
+    # Exploring: while the target is out of view, drive to a frontier from
+    # mapping_localization_pkg's frontier_detector (exploration.launch.py
+    # selector:=false runs it without its own goal selector).
+    explore: true             # false only reports "target not in view"
+    # Ask the reasoner which way to look and prefer the frontier along that
+    # heading. Measured on rover frames the answer is centre-biased and
+    # sometimes lands on furniture; false gives the widest frontier, for A/B.
+    explore_hint: true
+    frontiers_topic: "/exploration/frontiers"             # geometry_msgs/PoseArray, map frame
+    frontier_edges_topic: "/exploration/frontier_edges"   # std_msgs/Float32MultiArray, m, same order
+    explore_max_error: 0.44   # rad (25 deg) a frontier's bearing may differ from the hint
+    explore_min_range: 0.8    # m; nearer frontiers are where the rover already stands
+    explore_arrival_radius: 0.6   # m from a frontier that counts as reached
+    explore_match_radius: 1.5     # m a frontier may drift between detections and stay the same
+    explore_timeout: 60.0     # s before giving up on a frontier and choosing again
+    explore_rejection_time: 120.0   # s a frontier given up on is skipped

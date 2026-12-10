@@ -3,7 +3,13 @@
 import json
 
 import pytest
-from cosmos_bridge.decision import SCHEMA, Decision, DecisionError, parse_decision
+from cosmos_bridge.decision import (
+    SCHEMA,
+    Decision,
+    DecisionError,
+    parse_decision,
+    parse_explore_point,
+)
 
 
 def test_a_goto_answer_parses() -> None:
@@ -44,3 +50,12 @@ def test_the_schema_and_the_parser_agree_on_commands() -> None:
     assert SCHEMA["properties"]["command"]["enum"] == ["goto", "explore"]
     for command in SCHEMA["properties"]["command"]["enum"]:
         parse_decision(json.dumps({"command": command, "point": [0, 1000]}))
+
+
+def test_an_exploration_point_parses() -> None:
+    assert parse_explore_point('{"point":[430,505]}') == (430, 505)
+
+
+def test_an_exploration_answer_with_extra_keys_is_rejected() -> None:
+    with pytest.raises(DecisionError):
+        parse_explore_point('{"command":"none","point":[1,2]}')

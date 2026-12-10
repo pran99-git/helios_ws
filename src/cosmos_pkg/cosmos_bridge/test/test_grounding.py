@@ -8,6 +8,7 @@ from cosmos_bridge.grounding import (
     Intrinsics,
     back_project,
     grid_to_pixel,
+    ray_heading,
     sample_depth,
     standoff_goal,
 )
@@ -69,3 +70,8 @@ def test_standoff_works_off_axis() -> None:
 
 def test_inside_the_standoff_there_is_no_goal() -> None:
     assert standoff_goal(Pose2D(0.0, 0.0, 0.0), 0.5, 0.0, 0.6) is None
+
+
+def test_ray_heading_points_from_camera_through_the_point() -> None:
+    assert ray_heading(1.0, 1.0, 1.0, 2.0) == pytest.approx(math.pi / 2)
+    assert ray_heading(0.0, 0.0, 0.0, 0.0) is None

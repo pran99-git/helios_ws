@@ -131,3 +131,23 @@ def standoff_goal(
     # Move along the unit vector from the target back toward the robot.
     scale = (distance - standoff) / distance
     return Pose2D(robot.x + dx * scale, robot.y + dy * scale, math.atan2(dy, dx))
+
+
+def ray_heading(
+    camera_x: float, camera_y: float, point_x: float, point_y: float
+) -> float | None:
+    """Map-frame heading from the camera through a point on its viewing ray.
+
+    Args:
+        camera_x: Camera position x in the map frame, metres.
+        camera_y: Camera position y, metres.
+        point_x: Any point along the pixel's ray, map frame x, metres.
+        point_y: Its y, metres.
+
+    Returns:
+        The heading in radians, or None for a ray pointing straight up or down.
+    """
+    dx, dy = point_x - camera_x, point_y - camera_y
+    if math.hypot(dx, dy) < 1e-6:
+        return None
+    return math.atan2(dy, dx)

@@ -30,7 +30,10 @@ while vla_navigation.launch.py is running: both would command the controller.
 Pause and resume a run without restarting anything:
     ros2 topic pub --once /exploration/enable std_msgs/Bool "{data: false}"
 
-Toggle with: start_enabled:=false goal_topic:=/goal_pose
+selector:=false starts the detector alone, for cosmos_bridge, which then
+chooses among the frontiers itself while it searches for a named target.
+
+Toggle with: start_enabled:=false goal_topic:=/goal_pose selector:=false
 """
 
 import os
@@ -38,6 +41,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -50,6 +54,7 @@ def generate_launch_description() -> LaunchDescription:
     params_file = LaunchConfiguration("params_file")
     goal_topic = LaunchConfiguration("goal_topic")
     start_enabled = LaunchConfiguration("start_enabled")
+    selector = LaunchConfiguration("selector")
 
     arguments = [
         DeclareLaunchArgument(
@@ -65,6 +70,11 @@ def generate_launch_description() -> LaunchDescription:
                 "policy via the subgoal walker; /goal_pose drives with "
                 "Nav2's bt_navigator instead"
             ),
+        ),
+        DeclareLaunchArgument(
+            "selector",
+            default_value="true",
+            description="Start goal_selector; false leaves the frontiers to cosmos_bridge",
         ),
         DeclareLaunchArgument(
             "start_enabled",
@@ -96,6 +106,7 @@ def generate_launch_description() -> LaunchDescription:
                 params_file,
                 {"goal_topic": goal_topic, "start_enabled": start_enabled},
             ],
+            condition=IfCondition(selector),
             output="screen",
         ),
     ]

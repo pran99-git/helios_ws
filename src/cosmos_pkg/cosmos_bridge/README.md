@@ -38,7 +38,8 @@ consumed by any controller yet; see the umbrella [README](../README.md).
 | `cosmos_bridge/cosmos_bridge_node.py` | Parameters, pub/sub, TF, message conversion | yes |
 | `cosmos_bridge/decision.py` | Answer schema, prompt, parser | no |
 | `cosmos_bridge/reasoner_client.py` | HTTP request and response | no |
-| `cosmos_bridge/grounding.py` | Grid to pixel, depth sampling, back-projection, standoff | no |
+| `cosmos_bridge/grounding.py` | Grid to pixel, depth sampling, back-projection, standoff, ray heading | no |
+| `cosmos_bridge/exploration.py` | Frontier choice and the commitment to one frontier | no |
 | `config/cosmos_bridge.yaml` | Every parameter, commented, with units | |
 | `launch/cosmos_bridge.launch.py` | The node with its parameters | |
 
@@ -54,6 +55,8 @@ consumed by any controller yet; see the umbrella [README](../README.md).
 | `/zed/zed_node/rgb/color/rect/camera_info` | `sensor_msgs/CameraInfo` | in |
 | `/mission/goal_pose` | `geometry_msgs/PoseStamped` | out, map frame, read by `rl_supervisor`; non-finite position = cleared |
 | `/cosmos/decision` | `std_msgs/String` | out, JSON per decision |
+| `/exploration/frontiers` | `geometry_msgs/PoseArray` | in, from `frontier_detector` |
+| `/exploration/frontier_edges` | `std_msgs/Float32MultiArray` | in, metres, same order as the poses |
 
 A decision report:
 
@@ -64,7 +67,53 @@ A decision report:
 
 `note` says why no goal came out when one did not: target not in view, no
 valid depth at the point, TF unavailable, already within the standoff, or the
-reasoner failed.
+reasoner failed. While exploring it adds how the frontier was chosen.
+
+## Searching: exploring until the target is in view
+
+While the target is out of view the bridge explores, and the moment a goto
+answer grounds it switches to driving at the target.
+
+```
+   explore answer
+        │
+        ├─ committed to a frontier, not reached, still there, under 60 s ──► keep it
+        │
+        ├─ ask: "which way should the rover look for <target>?" ──► point
+        │        point ──► camera ray ──► map heading
+        │
+        ├─ frontier within 25 deg of that heading ──► go there
+        ├─ otherwise the widest frontier ──────────► go there
+        └─ no frontier left ──► stand down once: searched, not found
+```
+
+| Rule | Why |
+|---|---|
+| Goals are only ever frontiers from `frontier_detector` | The detector checks the rover fits; the reasoner's point can land on furniture |
+| The reasoner's point is only a heading | Measured below: too weak to be a destination |
+| Stay with a frontier until reached, gone or 60 s | Re-choosing every decision bounces between similar openings |
+| A frontier given up on is skipped for 120 s | Otherwise the widest-frontier fallback picks the same stuck one again |
+
+**Measured: the exploration hint is weak.** On 10 rover frames x 3 targets:
+
+| Prompt variant | Result |
+|---|---|
+| Allowed to answer "none" | "none" 30 of 30 times |
+| Point only | answered every time, but 26 of 30 points in the middle fifth of the image, and the same point for different targets |
+
+In a corridor frame the point sat at the corridor's far end; in an open-lab
+frame it sat on a chair under a desk. In the simulator it pointed at the image
+centre every time, which matched no frontier, so the widest frontier was used.
+`explore_hint: false` skips the question for an A/B comparison.
+
+Verified in `sim_pkg` from an unmapped start, target "the red crate": the
+rover explored frontiers for 14.7 m, then switched to goto and stopped 0.88 m
+from the crate's centre.
+
+| Known gap | Why |
+|---|---|
+| A finished map is not a searched room | Frontiers end when the laser has seen everything; the forward camera may not have looked everywhere |
+| Exploration needs `slam_toolbox` in mapping mode | AMCL's fixed map has no frontiers |
 
 ## Design choices
 

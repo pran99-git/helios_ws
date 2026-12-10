@@ -3,7 +3,8 @@
 A text target arrives on the goal topic. Every decision period the node sends
 the latest camera frame to the reasoner; on goto it lifts the answered point
 through the aligned depth map into the map frame and publishes a goal a
-standoff short of it, facing it. On explore it publishes the decision only.
+standoff short of it, facing it. On explore it asks which way to look, and
+sends the rover to the classical frontier that best matches that heading.
 
 This node never drives and publishes no transforms. Its goals go to
 rl_supervisor, which hands them to the RL policy or Nav2.
@@ -23,7 +24,7 @@ import rclpy
 import tf2_ros
 from builtin_interfaces.msg import Time as StampMsg
 from cv_bridge import CvBridge
-from geometry_msgs.msg import PointStamped, PoseStamped
+from geometry_msgs.msg import PointStamped, PoseArray, PoseStamped
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.duration import Duration
 from rclpy.executors import MultiThreadedExecutor
@@ -32,14 +33,16 @@ from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
 from rl_bridge.poses import Pose2D, yaw_from_quaternion
 from sensor_msgs.msg import CameraInfo, Image
-from std_msgs.msg import String
+from std_msgs.msg import Float32MultiArray, String
 from tf2_geometry_msgs import do_transform_point
 
 from cosmos_bridge.decision import Decision
+from cosmos_bridge.exploration import Commitment, Frontier, choose_frontier
 from cosmos_bridge.grounding import (
     Intrinsics,
     back_project,
     grid_to_pixel,
+    ray_heading,
     sample_depth,
     standoff_goal,
 )
@@ -81,6 +84,16 @@ class CosmosBridgeNode(Node):
         p("min_valid_depth", 10)
         p("sensor_timeout", 0.5)
         p("tf_timeout", 0.2)
+        p("explore", True)
+        p("explore_hint", True)
+        p("frontiers_topic", "/exploration/frontiers")
+        p("frontier_edges_topic", "/exploration/frontier_edges")
+        p("explore_max_error", 0.44)
+        p("explore_min_range", 0.8)
+        p("explore_arrival_radius", 0.6)
+        p("explore_match_radius", 1.5)
+        p("explore_timeout", 60.0)
+        p("explore_rejection_time", 120.0)
 
         def value(name: str) -> Any:
             return self.get_parameter(name).value
@@ -98,6 +111,19 @@ class CosmosBridgeNode(Node):
         self._min_valid: int = value("min_valid_depth")
         self._sensor_timeout: float = value("sensor_timeout")
         self._tf_timeout = Duration(seconds=value("tf_timeout"))
+        self._explore: bool = value("explore")
+        self._explore_hint: bool = value("explore_hint")
+        self._max_error: float = value("explore_max_error")
+        self._min_range: float = value("explore_min_range")
+        self._commitment = Commitment(
+            value("explore_arrival_radius"),
+            value("explore_match_radius"),
+            value("explore_timeout"),
+            value("explore_rejection_time"),
+        )
+        self._frontiers: list[Frontier] = []
+        self._exhausted = False
+        self._edges: list[float] = []
 
         self._bridge = CvBridge()
         self._lock = threading.Lock()
@@ -121,6 +147,12 @@ class CosmosBridgeNode(Node):
         )
         self.create_subscription(
             String, value("goal_text_topic"), self._on_goal_text, 10
+        )
+        self.create_subscription(
+            PoseArray, value("frontiers_topic"), self._on_frontiers, 1
+        )
+        self.create_subscription(
+            Float32MultiArray, value("frontier_edges_topic"), self._on_edges, 1
         )
         self._goal_pub = self.create_publisher(PoseStamped, value("goal_pose_topic"), 1)
         self._decision_pub = self.create_publisher(String, value("decision_topic"), 10)
@@ -147,10 +179,35 @@ class CosmosBridgeNode(Node):
         with self._lock:
             self._info = msg
 
+    def _on_frontiers(self, msg: PoseArray) -> None:
+        with self._lock:
+            edges = self._edges if len(self._edges) == len(msg.poses) else []
+            self._frontiers = [
+                Frontier(
+                    p.position.x,
+                    p.position.y,
+                    yaw_from_quaternion(
+                        p.orientation.x,
+                        p.orientation.y,
+                        p.orientation.z,
+                        p.orientation.w,
+                    ),
+                    edges[i] if edges else 0.0,
+                )
+                for i, p in enumerate(msg.poses)
+            ]
+
+    def _on_edges(self, msg: Float32MultiArray) -> None:
+        # The detector publishes edges just before the poses they belong to.
+        with self._lock:
+            self._edges = list(msg.data)
+
     def _on_goal_text(self, msg: String) -> None:
         target = msg.data.strip()
         with self._lock:
             self._target = target
+            self._commitment.release()
+            self._exhausted = False
         if target:
             self.get_logger().info(f"target: {target!r}")
         else:
@@ -201,14 +258,97 @@ class CosmosBridgeNode(Node):
             return
         latency = time.monotonic() - start
         if not decision.is_goto:
-            self._publish_decision(
-                target, decision, latency, None, "target not in view"
-            )
+            note = "target not in view"
+            goal = None
+            if self._explore:
+                goal, explore_note = self._explore_step(jpeg.tobytes(), target, snap)
+                note = f"{note}; {explore_note}"
+                if goal is not None:
+                    self._publish_goal(goal, snap.image.header.stamp)
+            self._publish_decision(target, decision, latency, goal, note)
             return
         goal, note = self._ground(decision, snap)
         if goal is not None:
+            with self._lock:
+                self._commitment.release()
             self._publish_goal(goal, snap.depth.header.stamp)
         self._publish_decision(target, decision, latency, goal, note)
+
+    def _explore_step(
+        self, jpeg: bytes, target: str, snap: Snapshot
+    ) -> tuple[Pose2D | None, str]:
+        """Pick a frontier to search from, or keep the one being pursued.
+
+        Returns:
+            A new goal to publish, or None when the current one stands or no
+            frontier is available, and a note for the report.
+        """
+        try:
+            robot_tf = self._tf_buffer.lookup_transform(
+                self._map_frame, self._base_frame, Time(), self._tf_timeout
+            )
+        except tf2_ros.TransformException as exc:
+            return None, f"tf: {exc}"
+        rx, ry = robot_tf.transform.translation.x, robot_tf.transform.translation.y
+        with self._lock:
+            frontiers = list(self._frontiers)
+            if self._commitment.holds(rx, ry, frontiers, time.monotonic()):
+                return None, "pursuing the chosen frontier"
+        hint, hint_note = (
+            self._hint_heading(jpeg, target, snap)
+            if self._explore_hint
+            else (None, "hint off")
+        )
+        with self._lock:
+            candidates = self._commitment.available(frontiers, time.monotonic())
+        chosen, how = choose_frontier(
+            rx, ry, candidates, hint, self._max_error, self._min_range
+        )
+        if chosen is None:
+            if not self._exhausted:
+                # Nothing left to explore and the target was never seen:
+                # stand the rover down once rather than leave a stale goal.
+                self._exhausted = True
+                self._publish_clear()
+            return None, f"{how}, target not found ({hint_note})"
+        self._exhausted = False
+        with self._lock:
+            self._commitment.commit(chosen, time.monotonic())
+        return Pose2D(chosen.x, chosen.y, chosen.yaw), f"{how} ({hint_note})"
+
+    def _hint_heading(
+        self, jpeg: bytes, target: str, snap: Snapshot
+    ) -> tuple[float | None, str]:
+        """Ask the reasoner which way to look, as a map-frame heading."""
+        try:
+            point = self._client.explore_point(jpeg, target)
+        except ReasonerError as exc:
+            return None, f"hint failed: {exc}"
+        info, header = snap.info, snap.image.header
+        w, h = snap.image.width, snap.image.height
+        k = Intrinsics(
+            info.k[0], info.k[4], info.k[2], info.k[5], info.width, info.height
+        ).scaled(w, h)
+        u, v = grid_to_pixel(point, w, h)
+        # Any depth along the ray gives the same heading; 1 m is arbitrary.
+        ray = PointStamped(header=header)
+        ray.point.x, ray.point.y, ray.point.z = back_project(u, v, 1.0, k)
+        origin = PointStamped(header=header)
+        try:
+            to_map = self._tf_buffer.lookup_transform(
+                self._map_frame,
+                header.frame_id,
+                Time.from_msg(header.stamp),
+                self._tf_timeout,
+            )
+        except tf2_ros.TransformException as exc:
+            return None, f"hint tf: {exc}"
+        o, r = (
+            do_transform_point(origin, to_map).point,
+            do_transform_point(ray, to_map).point,
+        )
+        heading = ray_heading(o.x, o.y, r.x, r.y)
+        return heading, f"hint at {list(point)}"
 
     def _ground(self, decision: Decision, snap: Snapshot) -> tuple[Pose2D | None, str]:
         """Lift the decision's point into a map-frame goal short of the target."""

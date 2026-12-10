@@ -1041,6 +1041,12 @@ Pause and resume without restarting anything:
 ros2 topic pub -t 4 -r 2 /exploration/enable std_msgs/Bool "{data: false}"
 ```
 
+| Argument | Default | Effect |
+|---|---|---|
+| `goal_topic` | `/vla/route_goal` | `/goal_pose` drives with Nav2; `/mission/goal_pose` goes through `rl_supervisor` |
+| `selector` | `true` | `false` runs the detector alone, so `cosmos_bridge` chooses among the frontiers while it searches for a named target |
+| `start_enabled` | `true` | `false` waits for `/exploration/enable` |
+
 Watch it think:
 
 ```bash

@@ -52,6 +52,7 @@ Measured on 20 frames from the rover's own camera:
 |---|---|---|
 | Where is this target? | point on the target 30/30 | **yes**: goal selection |
 | Is the target in view at all? | correct on 35 of 36 absent targets | **yes**: goto vs explore |
+| Which way to look for it? | centre-biased; sometimes on furniture | **only** to rank frontiers the classical detector found |
 | Is a person in the path? | missed 3 of 6 | **never** |
 | Is an obstacle within 1 m? | missed every close obstacle | **never** |
 

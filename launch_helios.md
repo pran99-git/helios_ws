@@ -682,6 +682,15 @@ ros2 topic pub --once /cosmos/goal_text std_msgs/msg/String "{data: 'the door'}"
 ros2 topic echo /cosmos/decision
 ```
 
+**To search an unknown room**, run `slam_toolbox` in mapping mode as terminal
+4 and add the frontier detector without its own goal selector. While the target
+is out of view the bridge drives to frontiers, and it switches to the target
+the moment it sees it:
+
+```bash
+ros2 launch mapping_localization_pkg exploration.launch.py selector:=false
+```
+
 Clear the target with an empty string. Stop the server with
 `docker compose down` to free its ~7.5 GB.
 
@@ -850,6 +859,7 @@ ros2 launch rl_supervisor rl_supervisor.launch.py   # optional: goals on /missio
 # 9  Cosmos goal reasoning (needs 2 and 4; drives only with the supervisor from 8)
 (cd ~/helios_ws/src/cosmos_pkg/cosmos_server && docker compose up -d)
 ros2 launch cosmos_bridge cosmos_bridge.launch.py
+ros2 launch mapping_localization_pkg exploration.launch.py selector:=false   # optional: search unknown rooms
 ros2 topic pub --once /cosmos/goal_text std_msgs/msg/String "{data: 'the door'}"
 
 # save
