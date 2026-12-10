@@ -207,6 +207,7 @@ Nav2 by itself.
 |---|---|---|
 | `collision_monitor` | `true` | `false` restores the direct path. Wheels off the ground only |
 | `people` | `true` | `false` drops the person keep-out source, as `sim_pkg` does |
+| `source_timeout` | `1.0` | Seconds a sensor may be silent before the stop. `sim_pkg` passes 3.0; keep 1.0 on the rover |
 | `driver` | `true` | `false` skips the serial driver, as `sim_pkg` does |
 
 Everything else is in `low_level_control_pkg/config/roboclaw.yaml`,

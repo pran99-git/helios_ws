@@ -40,6 +40,10 @@ collision_monitor:=false restores the direct twist_mux -> /cmd_vel path, for
 bench work with the wheels off the ground and no sensors running. Never drive
 on the floor with it off.
 
+source_timeout:=3.0 lets each sensor be silent longer before the monitor
+stops the rover. Only for simulation, where Gazebo under load renders the
+depth camera every ~2 s of sim time. The rover keeps the YAML's 1 s.
+
 people:=false drops the person keep-out source, for simulation, which has no
 person detection. On the rover a silent detector stops the rover instead.
 
@@ -105,6 +109,11 @@ def generate_launch_description() -> LaunchDescription:
                 description="Pass every command through the collision monitor; false only for bench work",
             ),
             DeclareLaunchArgument(
+                "source_timeout",
+                default_value="1.0",
+                description="Seconds a sensor may be silent before the rover is stopped; raise only in simulation",
+            ),
+            DeclareLaunchArgument(
                 "people",
                 default_value="true",
                 description="Keep the footprint out of detected people's space; false only in simulation",
@@ -129,8 +138,20 @@ def generate_launch_description() -> LaunchDescription:
                 package="nav2_collision_monitor",
                 executable="collision_monitor",
                 name="collision_monitor",
+                # With a namespace given, the dict below is written for this node
+                # by name. Without one it is written under /**, and the YAML's
+                # node-specific values silently win over it.
+                namespace="",
                 output="screen",
-                parameters=[monitor_config, {"observation_sources": sources}],
+                parameters=[
+                    monitor_config,
+                    {
+                        "observation_sources": sources,
+                        "source_timeout": ParameterValue(
+                            LaunchConfiguration("source_timeout"), value_type=float
+                        ),
+                    },
+                ],
                 condition=monitor_on,
             ),
             # collision_monitor is a lifecycle node: it does nothing until

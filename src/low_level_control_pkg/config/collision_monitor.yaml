@@ -28,7 +28,7 @@ collision_monitor:
     state_topic: "collision_monitor_state"  # which zone acted, for logging and RViz
     enable_stamped_cmd_vel: false       # the driver takes geometry_msgs/Twist
     transform_tolerance: 0.2            # s of TF age accepted for sensor data
-    source_timeout: 1.0                 # s without sensor data before the rover is stopped
+    source_timeout: 1.0                 # s without sensor data before the rover is stopped; the launch file's source_timeout argument replaces it
     base_shift_correction: true         # compensate robot motion since each sensor stamp
     stop_pub_timeout: 2.0               # s of zero commands published after a stop
 

@@ -157,7 +157,10 @@ def generate_launch_description() -> LaunchDescription:
                     {"config_file": os.path.join(sim, "config", "bridge.yaml")}
                 ],
             ),
-            # twist_mux and the e-stop, without the serial driver.
+            # twist_mux, the e-stop and the collision monitor, without the
+            # serial driver. Under a full stack Gazebo renders the depth camera
+            # only every ~2 s of sim time, and the rover's 1 s source timeout
+            # would then hold the simulated rover still.
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(
                     os.path.join(low_level, "launch", "roboclaw_driver.launch.py")
@@ -165,6 +168,7 @@ def generate_launch_description() -> LaunchDescription:
                 launch_arguments={
                     "driver": "false",
                     "people": LaunchConfiguration("people"),
+                    "source_timeout": "3.0",
                 }.items(),
             ),
             # The RoboClaw stand-in reads the rover's own roboclaw.yaml first,
