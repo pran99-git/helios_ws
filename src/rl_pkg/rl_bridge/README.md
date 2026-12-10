@@ -24,7 +24,7 @@ it, not a layer inside the loop. Nothing in this package hands a path to
                                                         v
      cmd_vel_estop (250) ─┐                       /cmd_vel_rl
      cmd_vel_joy   (100) ─┤                        priority 30
-     cmd_vel_rl     (30) ─┼──► twist_mux ──► /cmd_vel ──► roboclaw_driver
+     cmd_vel_rl     (30) ─┼──► twist_mux ──► collision_monitor ──► /cmd_vel ──► roboclaw_driver
      cmd_vel_walker (20) ─┤
      cmd_vel_smoothed(10)─┘      Nav2, the fallback
 ```

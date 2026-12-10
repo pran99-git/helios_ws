@@ -40,7 +40,7 @@ under a millisecond. No HTTP boundary is needed, unlike OmniVLA.
    │    limits.py         the velocity envelope│
    └───────────────────┬──────────────────────┘
                        │
-             twist_mux ─┴─► /cmd_vel ─► roboclaw_driver
+             twist_mux ─┴─► /cmd_vel_mux ─► collision_monitor ─► /cmd_vel ─► roboclaw_driver
 ```
 
 `/cmd_vel_rl` enters `twist_mux` at priority 30: **above** Nav2, so the policy

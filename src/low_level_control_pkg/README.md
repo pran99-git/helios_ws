@@ -49,7 +49,10 @@ and `teleop.launch.py` together reintroduces the problem, because
         │ priority 100                       │
         └─────────┴──────────┬───────────────┘
                              ▼
-                   twist_mux   ◄── sole publisher of /cmd_vel
+                   twist_mux
+                       │ /cmd_vel_mux
+                       ▼
+                   collision_monitor  ◄── sole publisher of /cmd_vel   ◄── /scan, ZED cloud
                        │
                        ▼
                    roboclaw_driver_node  ◄── sole owner of both serial ports
@@ -342,12 +345,17 @@ Recompute these whenever `max_vx` or `drive_accel` changes. The numbers are in
 
 | File | Starts | When to use |
 |---|---|---|
-| `roboclaw_driver.launch.py` | Driver, `twist_mux`, e-stop | With the full stack. **The normal choice.** |
+| `roboclaw_driver.launch.py` | Driver, `twist_mux`, e-stop, collision monitor | With the full stack. **The normal choice.** |
 | `joy_teleop.launch.py` | `joy_node` + `teleop_joy_node` | Alongside anything; no hardware access |
 | `teleop.launch.py` | Both of the above | Standalone bench test of this package alone |
 
 `joy_teleop.launch.py` and `teleop.launch.py` accept `joy_dev:=/dev/input/js1`
 if the gamepad enumerates elsewhere.
+
+`collision_monitor:=false`, on either launch file above that starts the driver,
+restores the direct `twist_mux` -> `/cmd_vel` path. The monitor stops the rover
+while the sensors are silent, so a bench test without the perception stack
+needs it off. Wheels off the ground only.
 
 `roboclaw_driver.launch.py driver:=false` starts `twist_mux` and the e-stop
 without the serial driver. [`sim_pkg`](../sim_pkg/README.md) uses it, so the
@@ -514,7 +522,7 @@ Turn a wheel by hand and confirm its count changes.
 ```bash
 ros2 topic echo /joy            # sticks and buttons respond
 ros2 topic echo /cmd_vel_joy    # silent until the deadman is held
-ros2 topic echo /cmd_vel        # twist_mux output, what the driver consumes
+ros2 topic echo /cmd_vel        # collision_monitor output, what the driver consumes
 ros2 topic echo /estop/engaged  # false, then true the moment L is pressed
 ```
 
@@ -554,6 +562,31 @@ If any of these does not stop the wheels, do not put the rover on the floor.
 ---
 
 ## Safety mechanisms
+
+### Collision monitor
+
+Nav2's `collision_monitor` sits between `twist_mux` and the driver, configured
+in `config/collision_monitor.yaml`. It protects against obstacles whoever is
+driving: the joystick, the RL policy or Nav2.
+
+| Behaviour | How |
+|---|---|
+| Slows before contact | Each command is simulated forward; speed is capped at (distance to contact) / 1.2 s |
+| Never traps the rover | Only motion TOWARD an obstacle is limited; backing away is free |
+| Covers strafing and rotation | The simulation uses the full twist and the footprint's corners |
+| Fails safe | Laser or ZED cloud silent for 1 s, or TF missing: the rover is stopped |
+| Sees low and high obstacles | ZED cloud from 36 mm above the floor to 0.5 m above the axle |
+
+Measured in `sim_pkg`, driving at a wall at 0.35 m/s: full speed until about
+0.9 m out, a smooth ramp down, and a stop about 7 cm short of the footprint,
+held while the command kept asking for 0.35 m/s. Reversing was not limited.
+
+| Known gap | Why |
+|---|---|
+| Blind directly behind | The laser's rear 90 degrees is its dead zone, and the ZED faces forward |
+| Low obstacles under 0.3 m from the camera | ZED depth has a minimum range; below the laser plane the monitor must already have slowed |
+
+### Driver and teleop
 
 Four layers, listed strongest first:
 

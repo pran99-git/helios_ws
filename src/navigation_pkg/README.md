@@ -340,7 +340,8 @@ ros2 topic hz /local_plan         # MPPI's chosen trajectory, ~20 Hz
 ```bash
 ros2 topic hz /cmd_vel_nav        # controller output
 ros2 topic hz /cmd_vel_smoothed   # smoothed, into twist_mux
-ros2 topic hz /cmd_vel            # twist_mux output, what the driver consumes
+ros2 topic hz /cmd_vel_mux        # twist_mux output, into the collision monitor
+ros2 topic hz /cmd_vel            # collision_monitor output, what the driver consumes
 ```
 
 If `/cmd_vel_nav` publishes but `/cmd_vel_smoothed` does not, the smoother is

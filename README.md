@@ -159,7 +159,10 @@ moving feeds straight back into the sensors.
                                                                         │
  gamepad ─► joy ─┬─► teleop_joy ─► /cmd_vel_joy    (prio 100) ──► twist_mux
                  └─► estop_node ─┬► /cmd_vel_estop (prio 250) ──►       │
-                                 └► /cmd_vel_lock  (lock, 200) ─►       │ /cmd_vel
+                                 └► /cmd_vel_lock  (lock, 200) ─►       │ /cmd_vel_mux
+                                                                        ▼
+                                          /scan + ZED cloud ──► collision_monitor
+                                                                        │ /cmd_vel
                                                                         ▼
                                                                roboclaw_driver
                                                                         │
@@ -215,16 +218,24 @@ robot is. Nav2 and the VLA layer publish no transforms either: they only read
 the tree.
 
 **4. There is exactly one way into the motors.** The RoboClaw driver listens to
-`/cmd_vel` and nothing else, and only `twist_mux` publishes it. Everything that
-wants the rover to move publishes on its own topic, and the mux forwards the
-highest-priority one that is still talking:
+`/cmd_vel` and nothing else, and only the collision monitor publishes it, from
+what `twist_mux` forwards. Everything that wants the rover to move publishes on
+its own topic, and the mux forwards the highest-priority one that is still
+talking:
 
 | Source | Topic | Priority | Meaning |
 |---|---|---|---|
 | E-stop | `/cmd_vel_estop` | 250 | Zeros, sent the instant the stop button is pressed |
 | E-stop lock | `/cmd_vel_lock` | 200 | While engaged, blocks everything below it |
 | Joystick | `/cmd_vel_joy` | 100 | Holding the deadman overrides autonomy |
+| RL policy | `/cmd_vel_rl` | 30 | Above Nav2, which is its fallback |
 | Nav2 (and the VLA, through Nav2) | `/cmd_vel_smoothed` | 10 | Autonomy, whenever no human is driving |
+
+The mux's winner then passes the **collision monitor**, which slows any
+command that would bring the footprint within 1.2 s of an obstacle seen by the
+laser or the ZED cloud, joystick included, and never limits moving away. It
+stops the rover if either sensor goes silent, so **nothing drives without
+terminal 2 running**.
 
 The lock is a heartbeat: `estop_node` keeps saying "clear" at 20 Hz, and if it
 stops, the mux engages the lock on its own. So if `estop_node` is not running,

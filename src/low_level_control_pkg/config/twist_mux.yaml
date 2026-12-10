@@ -3,7 +3,7 @@
 # Consumes:  /cmd_vel_joy        teleop_joy_node
 #            /cmd_vel_smoothed   Nav2's velocity_smoother
 #            /cmd_vel_lock       e-stop gate (nothing publishes it yet)
-# Produces:  /cmd_vel            the only thing roboclaw_driver listens to
+# Produces:  /cmd_vel_mux        checked by collision_monitor, which publishes /cmd_vel
 #
 # Before this existed, teleop and Nav2 both wrote /cmd_vel and the driver acted
 # on whichever arrived last, so the two had to be run one at a time. Priority

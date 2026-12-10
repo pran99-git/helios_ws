@@ -2,7 +2,8 @@
 
 Chain: joy_node (raw controller -> sensor_msgs/Joy)
        -> teleop_joy (Joy -> /cmd_vel_joy, deadman-gated)
-       -> twist_mux (priority merge -> /cmd_vel)
+       -> twist_mux (priority merge -> /cmd_vel_mux)
+       -> collision_monitor (-> /cmd_vel, slowed near obstacles)
        -> roboclaw_driver (/cmd_vel -> RoboClaw speed commands,
           + publishes roboclaw/wheel_encoders)
 
@@ -22,6 +23,10 @@ by itself in that case, since the driver is already up.
 Pair the SN30 Pro over Bluetooth first (see README), then:
   ros2 launch low_level_control_pkg teleop.launch.py
   ros2 launch low_level_control_pkg teleop.launch.py joy_dev:=/dev/input/js1
+
+The collision monitor stops the rover while the sensors are not running, so a
+bench test with no perception stack needs it off, wheels off the ground only:
+  ros2 launch low_level_control_pkg teleop.launch.py collision_monitor:=false
 """
 
 import os
@@ -51,10 +56,18 @@ def generate_launch_description() -> LaunchDescription:
                 description="Joystick device node (check with `ls /dev/input/js*` "
                 "or `jstest` after pairing)",
             ),
+            DeclareLaunchArgument(
+                "collision_monitor",
+                default_value="true",
+                description="Pass commands through the collision monitor; false only with wheels off the ground",
+            ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(
                     os.path.join(pkg, "launch", "roboclaw_driver.launch.py")
                 ),
+                launch_arguments={
+                    "collision_monitor": LaunchConfiguration("collision_monitor")
+                }.items(),
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(

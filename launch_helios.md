@@ -162,13 +162,18 @@ ls /dev/input/js0                  # gamepad is paired and awake
 ros2 launch low_level_control_pkg roboclaw_driver.launch.py
 ```
 
-Starts three things: the sole owner of both serial ports, `twist_mux`, and the
-emergency stop. The driver subscribes to `/cmd_vel` and publishes raw encoder
-counts on `roboclaw/wheel_encoders`.
+Starts four things: the sole owner of both serial ports, `twist_mux`, the
+emergency stop, and the collision monitor. The driver subscribes to `/cmd_vel`
+and publishes raw encoder counts on `roboclaw/wheel_encoders`.
 
-`twist_mux` is the only publisher of `/cmd_vel`. Everything that wants to drive
-goes through it by priority, so the joystick outranks autonomy and the e-stop
-outranks both.
+Everything that wants to drive goes through `twist_mux` by priority, so the
+joystick outranks autonomy and the e-stop outranks both. The winner then
+passes the collision monitor on its way to `/cmd_vel`:
+
+```
+twist_mux ──► /cmd_vel_mux ──► collision_monitor ──► /cmd_vel ──► driver
+                                  ▲ /scan + ZED cloud
+```
 
 | Input | Priority |
 |---|---|
@@ -192,9 +197,18 @@ Nav2 by itself.
 > plug in later. Your battery cut switch remains the true last resort, at the
 > cost of losing encoder counts and having to re-localise.
 
-No launch arguments. Everything is in
-`low_level_control_pkg/config/roboclaw.yaml`, `twist_mux.yaml` and
-`estop.yaml`.
+> **The rover does not move until terminal 2 is up.** The collision monitor
+> slows any command, joystick included, that would bring the rover within
+> 1.2 s of an obstacle, and it stops the rover outright while the laser or the
+> ZED cloud is silent. Moving away from an obstacle is never limited.
+
+| Argument | Default | Effect |
+|---|---|---|
+| `collision_monitor` | `true` | `false` restores the direct path. Wheels off the ground only |
+| `driver` | `true` | `false` skips the serial driver, as `sim_pkg` does |
+
+Everything else is in `low_level_control_pkg/config/roboclaw.yaml`,
+`twist_mux.yaml`, `estop.yaml` and `collision_monitor.yaml`.
 
 **Expect on startup:** a line reporting each controller's QPPS. A value near
 **7590** is correct. A wildly different number means the controller's EEPROM
@@ -202,7 +216,7 @@ was reflashed, and every speed command will be scaled wrong.
 
 ```bash
 ros2 topic hz roboclaw/wheel_encoders     # ~30 Hz
-ros2 topic info /cmd_vel --verbose        # publisher should be twist_mux
+ros2 topic info /cmd_vel --verbose        # publisher should be collision_monitor
 ros2 topic echo /estop/engaged --once     # false
 ```
 
@@ -753,6 +767,7 @@ pgrep -a -f "ros2 launch|roboclaw_driver_node|zed" || echo "clean"
 | `Gravity alignment issues detected` | Rover moved during ZED startup | Keep it still ~5 s while terminal 2 starts, then relaunch |
 | Rover will not move | Deadman not held, or gamepad asleep | Hold R. Check `ros2 topic echo /joy` responds |
 | Rover will not move, and R does nothing | The e-stop is latched | `ros2 topic echo /estop/engaged`. Hold **Start** for a second to clear |
+| Rover will not move, e-stop clear, `/cmd_vel_mux` carries the command | Collision monitor: a sensor is silent, or an obstacle is within 1.2 s of travel | Start terminal 2. The monitor's log says `invalid source` when a sensor is missing; `ros2 topic echo /collision_monitor_state` shows which zone acted |
 | Rover rotates back and forth without arriving | `controller_server` aborting on the progress checker, so the behavior tree runs `Spin` and `BackUp` against the controller | Check the log for `Failed to make progress`. `progress_checker` must be `PoseProgressChecker`, which counts rotation as progress |
 | Wheels move wrong direction | Sign or axis mapping | `invert_*` in `roboclaw.yaml` fixes wheels; `invert_vx` etc. in `teleop.yaml` fixes sticks |
 | Two robot positions in RViz | Two nodes publishing one transform | Only one terminal-4 mapper at a time |

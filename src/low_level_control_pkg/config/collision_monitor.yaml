@@ -1,0 +1,62 @@
+### Last check on every velocity command before the wheels.
+#
+# Consumes:  /cmd_vel_mux    twist_mux's winner: joystick, RL, Nav2 or e-stop zeros
+#            /scan           Hokuyo, sees obstacles at the laser plane
+#            ZED point cloud sees obstacles below and above the laser plane
+#            TF odom -> base_link
+# Produces:  /cmd_vel        the only thing the RoboClaw driver listens to
+#
+# Whoever drives, a command that would bring the footprint within
+# time_before_collision of contact is scaled down until it would not. Moving
+# AWAY from an obstacle is never limited, so the rover cannot trap itself
+# against a wall, which a plain stop zone around the body would do.
+#
+# Fail-safe: if either sensor goes silent for source_timeout, the monitor
+# stops the rover. Driving therefore needs the sensors running (terminal 2).
+
+collision_monitor:
+  ros__parameters:
+    base_frame_id: "base_link"          # heights below are relative to this frame
+    odom_frame_id: "odom"               # frame the approach simulation runs in
+    cmd_vel_in_topic: "cmd_vel_mux"     # twist_mux output
+    cmd_vel_out_topic: "cmd_vel"        # RoboClaw driver input
+    state_topic: "collision_monitor_state"  # which zone acted, for logging and RViz
+    enable_stamped_cmd_vel: false       # the driver takes geometry_msgs/Twist
+    transform_tolerance: 0.2            # s of TF age accepted for sensor data
+    source_timeout: 1.0                 # s without sensor data before the rover is stopped
+    base_shift_correction: true         # compensate robot motion since each sensor stamp
+    stop_pub_timeout: 2.0               # s of zero commands published after a stop
+
+    polygons: ["FootprintApproach"]
+    FootprintApproach:
+      type: "polygon"
+      action_type: "approach"
+      # The 0.38 m square footprint grown by 0.06 m per side, so a predicted
+      # contact means 6 cm of clearance still left. Corners included, so a
+      # rotation that would swing a corner into something is limited too.
+      points: "[[0.25, 0.25], [0.25, -0.25], [-0.25, -0.25], [-0.25, 0.25]]"
+      # Velocity is limited to (distance to contact) / time_before_collision.
+      # 1.2 s covers the measured 0.23 s sensing latency plus the RoboClaw's
+      # deceleration ramp from 0.40 m/s with margin to spare.
+      time_before_collision: 1.2        # s
+      simulation_time_step: 0.05        # s, step of the forward motion simulation
+      min_points: 3                     # sensor points inside the footprint to count as contact
+      visualize: true
+      polygon_pub_topic: "collision_monitor/footprint"  # geometry_msgs/PolygonStamped for RViz
+      enabled: true
+
+    observation_sources: ["scan", "zed_cloud"]
+    scan:
+      type: "scan"
+      topic: "/scan"
+      enabled: true
+    zed_cloud:
+      type: "pointcloud"
+      topic: "/zed/zed_node/point_cloud/cloud_registered"
+      # Same height band as the local costmap. base_link sits at wheel-axle
+      # height, so the floor is at z = -0.076: -0.040 is 36 mm above it, low
+      # enough to catch a shoe and high enough to ignore stereo floor noise.
+      min_height: -0.040                # m above base_link
+      max_height: 0.50                  # m above base_link; tabletops the laser passes under
+      use_global_height: false          # heights relative to base_frame_id
+      enabled: true
