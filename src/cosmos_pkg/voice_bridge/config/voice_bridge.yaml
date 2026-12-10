@@ -1,0 +1,15 @@
+# voice_bridge: push-to-talk voice commands for cosmos_bridge.
+# Consumes:  /joy (talk button), microphone via capture_command
+# Produces:  /cosmos/goal_text (target, or empty to cancel), /voice/transcript
+voice_bridge:
+  ros__parameters:
+    talk_button: 0                    # gamepad button held while speaking; 8BitDo X-input A. 4, 5 and 7 are taken by e-stop and teleop
+    server_url: "http://127.0.0.1:8001"   # voice_server root
+    request_timeout: 10.0             # s, wait for one transcript
+    min_seconds: 0.3                  # s, shorter presses are treated as accidental and dropped
+    max_seconds: 15.0                 # s, recording is cut here if the button sticks
+    # Any command writing signed 16-bit mono PCM at 16 kHz to stdout. Add
+    # "-D", "plughw:<card>,0" to pick a microphone other than the ALSA default.
+    capture_command: ["arecord", "-q", "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", "16000"]
+    goal_text_topic: "/cosmos/goal_text"  # std_msgs/String target for cosmos_bridge
+    transcript_topic: "/voice/transcript" # std_msgs/String, every transcript heard, for logs and bags

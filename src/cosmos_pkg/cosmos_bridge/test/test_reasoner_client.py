@@ -86,3 +86,13 @@ def test_exploration_asks_for_a_point_only() -> None:
         client._session, "post", return_value=reply('{"point":[600,480]}')
     ):
         assert client.explore_point(b"jpeg", "the kitchen") == (600, 480)
+
+
+def test_a_goal_photo_is_described_as_a_phrase() -> None:
+    client = make_client()
+    body = client.describe_body(b"jpeg")
+    assert body["response_format"]["json_schema"]["schema"]["required"] == ["target"]
+    with mock.patch.object(
+        client._session, "post", return_value=reply('{"target":"the red crate."}')
+    ):
+        assert client.describe(b"jpeg") == "the red crate"

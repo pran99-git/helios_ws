@@ -1,16 +1,18 @@
 # cosmos_bridge
 
-The ROS side of `cosmos_pkg`. Takes a target as text, asks the Cosmos3-Edge
-reasoner where it is in the current camera frame, and publishes a map goal a
-standoff short of it.
+The ROS side of `cosmos_pkg`. Takes a target as text or as a photo, asks the
+Cosmos3-Edge reasoner where it is in the current camera frame, and publishes a
+map goal a standoff short of it.
 
-It never drives and never publishes transforms. Its goal topic is not
-consumed by any controller yet; see the umbrella [README](../README.md).
+It never drives and never publishes transforms. Its goals go to
+[`rl_supervisor`](../../rl_pkg/rl_supervisor/README.md), which picks the driver;
+see the umbrella [README](../README.md).
 
 ## Architecture
 
 ```
-  /cosmos/goal_text ──► target
+  /cosmos/goal_image ──► describe (once) ──┐
+  /cosmos/goal_text  ──────────────────────┴─► target
                           │   every decision_period (2 s)
   ZED RGB ─────────────► JPEG ──► reasoner_client.py ──HTTP──► cosmos_server
                                         │
@@ -40,6 +42,7 @@ consumed by any controller yet; see the umbrella [README](../README.md).
 | `cosmos_bridge/reasoner_client.py` | HTTP request and response | no |
 | `cosmos_bridge/grounding.py` | Grid to pixel, depth sampling, back-projection, standoff, ray heading | no |
 | `cosmos_bridge/exploration.py` | Frontier choice and the commitment to one frontier | no |
+| `cosmos_bridge/send_goal_image.py` | CLI: publish a photo file as an image goal | yes |
 | `config/cosmos_bridge.yaml` | Every parameter, commented, with units | |
 | `launch/cosmos_bridge.launch.py` | The node with its parameters | |
 
@@ -50,6 +53,7 @@ consumed by any controller yet; see the umbrella [README](../README.md).
 | Topic | Type | Direction |
 |---|---|---|
 | `/cosmos/goal_text` | `std_msgs/String` | in; empty string clears the target |
+| `/cosmos/goal_image` | `sensor_msgs/CompressedImage` | in; JPEG or PNG photo of the target, becomes a text target |
 | `/zed/zed_node/rgb/color/rect/image` | `sensor_msgs/Image` | in |
 | `/zed/zed_node/depth/depth_registered` | `sensor_msgs/Image` | in, metres |
 | `/zed/zed_node/rgb/color/rect/camera_info` | `sensor_msgs/CameraInfo` | in |
@@ -68,6 +72,39 @@ A decision report:
 `note` says why no goal came out when one did not: target not in view, no
 valid depth at the point, TF unavailable, already within the standoff, or the
 reasoner failed. While exploring it adds how the frontier was chosen.
+
+## Image goals: a photo becomes a phrase
+
+A photo on `/cosmos/goal_image` is described once by the reasoner, as a short
+phrase with colour or material ("the blue recycling bin"). That phrase then
+replaces the text target and goes through the normal text path.
+
+```
+  photo ──► reasoner: "name what this shows" ──► "the blue recycling bin"
+                                                        │
+                                       same as /cosmos/goal_text from here
+```
+
+Why describe first, measured on rover frames with reference crops from
+another frame:
+
+| Approach | Target present: point on it | Target absent: says explore |
+|---|---|---|
+| Photo and camera frame in one request | 4 / 14 | 21 / 24 |
+| **Describe the photo, ground the phrase** | **10 / 14** | **23 / 24** |
+
+Misses came from vague descriptions (a cardboard box described as "the brown
+wooden crate"). In sim a cropped photo of the red crate became "the large
+maroon cube on the white floor" and produced a goal on the first decision.
+
+Send a file:
+
+```bash
+ros2 run cosmos_bridge send_goal_image photo.jpg
+```
+
+The phrase used appears in `/cosmos/decision` with the note
+`goal image described`.
 
 ## Searching: exploring until the target is in view
 
@@ -124,6 +161,7 @@ from the crate's centre.
 | Depth and TF at the frame's own timestamp | The answer describes the frame sent, not the scene a second later |
 | Reasoner call in its own callback group | It blocks for about a second; sensor callbacks keep arriving |
 | Standoff goal, facing the target | The point is ON the object; driving to it means driving into it |
+| Image goals described into text | Matching photo to frame directly found the target far less often (table above) |
 
 ## Build
 

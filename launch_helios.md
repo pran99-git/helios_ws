@@ -655,8 +655,8 @@ Details in [`src/rl_pkg/rl_supervisor/README.md`](src/rl_pkg/rl_supervisor/READM
 
 ## Terminal 9: Cosmos goal reasoning (optional)
 
-Name a target in words; Cosmos3-Edge finds it in the camera image and the
-bridge publishes a map goal 0.6 m short of it.
+Name a target in words, by voice or with a photo; Cosmos3-Edge finds it in
+the camera image and the bridge publishes a map goal 0.6 m short of it.
 
 Goals go to `/mission/goal_pose`, so **the rover drives to them only while the
 supervisor from terminal 8 runs**. Without it this is a dry run. It needs
@@ -690,6 +690,38 @@ the moment it sees it:
 ```bash
 ros2 launch mapping_localization_pkg exploration.launch.py selector:=false
 ```
+
+**To send a photo instead of words**, publish the file. The reasoner names
+what it shows ("the blue recycling bin") and that phrase becomes the target:
+
+```bash
+ros2 run cosmos_bridge send_goal_image ~/photos/bin.jpg
+```
+
+**To speak instead of typing**, start the speech-to-text server and the
+push-to-talk node. It needs a USB microphone (the Orin has no built-in one)
+and terminal 1's gamepad. Hold **A** (button 0), speak, release:
+
+```bash
+# once
+python3 -m venv ~/helios_ws/.venvs/voice
+~/helios_ws/.venvs/voice/bin/pip install -r ~/helios_ws/src/cosmos_pkg/voice_server/requirements.txt
+~/helios_ws/src/cosmos_pkg/voice_server/download_model.sh     # 141 MB
+colcon build --packages-select voice_bridge --symlink-install
+
+# each run
+(unset PYTHONPATH; ~/helios_ws/.venvs/voice/bin/python ~/helios_ws/src/cosmos_pkg/voice_server/stt_server.py) &
+ros2 launch voice_bridge voice_bridge.launch.py
+```
+
+| Say | Result |
+|---|---|
+| "go to the red crate", "rover, find the blue bin" | target set |
+| "stop", "cancel" | target cleared, mission cancelled |
+| anything else | logged on `/voice/transcript`, ignored |
+
+Voice "stop" ends the mission; it is **not** an emergency stop. The e-stop
+stays on the gamepad's L shoulder.
 
 Clear the target with an empty string. Stop the server with
 `docker compose down` to free its ~7.5 GB.
@@ -861,6 +893,8 @@ ros2 launch rl_supervisor rl_supervisor.launch.py   # optional: goals on /missio
 ros2 launch cosmos_bridge cosmos_bridge.launch.py
 ros2 launch mapping_localization_pkg exploration.launch.py selector:=false   # optional: search unknown rooms
 ros2 topic pub --once /cosmos/goal_text std_msgs/msg/String "{data: 'the door'}"
+ros2 run cosmos_bridge send_goal_image photo.jpg                             # or a photo goal
+ros2 launch voice_bridge voice_bridge.launch.py                              # or voice: hold A, speak (needs voice_server)
 
 # save
 ~/helios_ws/src/mapping_localization_pkg/slam_toolbox/scripts/save_slam.sh <name>

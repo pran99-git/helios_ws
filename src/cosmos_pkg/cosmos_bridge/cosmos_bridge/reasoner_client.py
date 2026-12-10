@@ -12,6 +12,8 @@ from typing import Any
 import requests
 
 from cosmos_bridge.decision import (
+    DESCRIBE_PROMPT,
+    DESCRIBE_SCHEMA,
     EXPLORE_PROMPT,
     EXPLORE_SCHEMA,
     PROMPT,
@@ -20,6 +22,7 @@ from cosmos_bridge.decision import (
     DecisionError,
     parse_decision,
     parse_explore_point,
+    parse_target_name,
 )
 
 
@@ -56,6 +59,10 @@ class ReasonerClient:
         return self._body(
             jpeg, EXPLORE_PROMPT.format(target=target), "explore", EXPLORE_SCHEMA
         )
+
+    def describe_body(self, jpeg: bytes) -> dict:
+        """Build the "name what this photo shows" request for a goal image."""
+        return self._body(jpeg, DESCRIBE_PROMPT, "describe", DESCRIBE_SCHEMA)
 
     def _body(self, jpeg: bytes, text: str, name: str, schema: dict[str, Any]) -> dict:
         """Build one chat completion request with a schema-constrained answer.
@@ -106,6 +113,18 @@ class ReasonerClient:
         content = self._post(self.explore_body(jpeg, target))
         try:
             return parse_explore_point(content)
+        except DecisionError as exc:
+            raise ReasonerError(str(exc)) from exc
+
+    def describe(self, jpeg: bytes) -> str:
+        """Turn a reference photo into a target phrase for decide.
+
+        Raises:
+            ReasonerError: As for decide.
+        """
+        content = self._post(self.describe_body(jpeg))
+        try:
+            return parse_target_name(content)
         except DecisionError as exc:
             raise ReasonerError(str(exc)) from exc
 

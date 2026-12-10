@@ -1,0 +1,123 @@
+"""Push-to-talk voice commands for cosmos_bridge.
+
+Holding the gamepad's talk button records from the microphone; releasing it
+sends the utterance to voice_server, and the parsed command goes out as a
+text target on the cosmos_bridge goal topic. "Stop" publishes an empty
+target, which makes cosmos_bridge cancel the mission. It is a mission stop,
+not a safety stop: the gamepad e-stop stays the only emergency stop.
+"""
+
+from __future__ import annotations
+
+import threading
+from typing import Any
+
+import rclpy
+from rclpy.node import Node
+from sensor_msgs.msg import Joy
+from std_msgs.msg import String
+
+from voice_bridge.audio import Recorder
+from voice_bridge.commands import parse_command
+from voice_bridge.stt_client import SttError, transcribe
+
+SAMPLE_RATE = 16000  # Hz, what voice_server expects
+BYTES_PER_SECOND = SAMPLE_RATE * 2  # 16-bit mono
+
+
+class VoiceBridge(Node):
+    """Records on the talk button, transcribes, and publishes the goal."""
+
+    def __init__(self) -> None:
+        super().__init__("voice_bridge")
+        p = self.declare_parameter
+        p("talk_button", 0)
+        p("server_url", "http://127.0.0.1:8001")
+        p("request_timeout", 10.0)
+        p("min_seconds", 0.3)
+        p("max_seconds", 15.0)
+        p(
+            "capture_command",
+            ["arecord", "-q", "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", "16000"],
+        )
+        p("goal_text_topic", "/cosmos/goal_text")
+        p("transcript_topic", "/voice/transcript")
+
+        def get(name: str) -> Any:
+            return self.get_parameter(name).value
+
+        self._button = int(get("talk_button"))
+        self._url = str(get("server_url"))
+        self._timeout = float(get("request_timeout"))
+        self._min_bytes = int(float(get("min_seconds")) * BYTES_PER_SECOND)
+        max_bytes = int(float(get("max_seconds")) * BYTES_PER_SECOND)
+        self._recorder = Recorder(list(get("capture_command")), max_bytes)
+        self._pressed = False
+        self._busy = threading.Lock()
+
+        self._goal_pub = self.create_publisher(String, str(get("goal_text_topic")), 10)
+        self._transcript_pub = self.create_publisher(
+            String, str(get("transcript_topic")), 10
+        )
+        self.create_subscription(Joy, "joy", self._on_joy, 10)
+        self.get_logger().info(
+            f"hold button {self._button} to talk; server {self._url}"
+        )
+
+    def _on_joy(self, msg: Joy) -> None:
+        pressed = len(msg.buttons) > self._button and bool(msg.buttons[self._button])
+        if pressed == self._pressed:
+            return
+        self._pressed = pressed
+        if pressed:
+            self._recorder.start()
+            return
+        pcm = self._recorder.stop()
+        if len(pcm) < self._min_bytes:
+            self.get_logger().info("too short, ignored")
+            return
+        if not self._busy.acquire(blocking=False):
+            self.get_logger().warn("still transcribing the last command, ignored")
+            return
+        # Transcription takes most of a second; the joy callback must not
+        # wait on it.
+        threading.Thread(target=self._handle, args=(pcm,), daemon=True).start()
+
+    def _handle(self, pcm: bytes) -> None:
+        try:
+            try:
+                text = transcribe(self._url, pcm, self._timeout)
+            except SttError as exc:
+                self.get_logger().error(f"speech-to-text failed: {exc}")
+                return
+            self._transcript_pub.publish(String(data=text))
+            command = parse_command(text)
+            if command.kind == "stop":
+                self._goal_pub.publish(String(data=""))
+                self.get_logger().info(f"{text!r} -> stop")
+            elif command.kind == "goto":
+                self._goal_pub.publish(String(data=command.target))
+                self.get_logger().info(f"{text!r} -> target {command.target!r}")
+            else:
+                self.get_logger().info(f"{text!r} -> not a command, ignored")
+        finally:
+            self._busy.release()
+
+    def destroy_node(self) -> None:
+        """Ends any capture in progress so the recorder process exits."""
+        self._recorder.stop()
+        super().destroy_node()
+
+
+def main() -> None:
+    """Runs the node until interrupted."""
+    rclpy.init()
+    node = VoiceBridge()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()

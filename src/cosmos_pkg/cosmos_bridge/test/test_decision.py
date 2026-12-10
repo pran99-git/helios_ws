@@ -9,6 +9,7 @@ from cosmos_bridge.decision import (
     DecisionError,
     parse_decision,
     parse_explore_point,
+    parse_target_name,
 )
 
 
@@ -59,3 +60,15 @@ def test_an_exploration_point_parses() -> None:
 def test_an_exploration_answer_with_extra_keys_is_rejected() -> None:
     with pytest.raises(DecisionError):
         parse_explore_point('{"command":"none","point":[1,2]}')
+
+
+def test_a_photo_description_is_trimmed() -> None:
+    assert (
+        parse_target_name('{"target":" the blue recycling bin. "}')
+        == "the blue recycling bin"
+    )
+
+
+def test_a_blank_description_is_rejected() -> None:
+    with pytest.raises(DecisionError):
+        parse_target_name('{"target":" . "}')

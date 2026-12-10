@@ -1,6 +1,7 @@
 """Ask Cosmos3-Edge where a named target is, and publish a goal short of it.
 
-A text target arrives on the goal topic. Every decision period the node sends
+A text target arrives on the goal topic, or a photo of the target on the
+goal image topic, which the reasoner first turns into a text target. Every decision period the node sends
 the latest camera frame to the reasoner; on goto it lifts the answered point
 through the aligned depth map into the map frame and publishes a goal a
 standoff short of it, facing it. On explore it asks which way to look, and
@@ -32,7 +33,7 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
 from rl_bridge.poses import Pose2D, yaw_from_quaternion
-from sensor_msgs.msg import CameraInfo, Image
+from sensor_msgs.msg import CameraInfo, CompressedImage, Image
 from std_msgs.msg import Float32MultiArray, String
 from tf2_geometry_msgs import do_transform_point
 
@@ -72,6 +73,7 @@ class CosmosBridgeNode(Node):
         p("depth_topic", "/zed/zed_node/depth/depth_registered")
         p("camera_info_topic", "/zed/zed_node/rgb/color/rect/camera_info")
         p("goal_text_topic", "/cosmos/goal_text")
+        p("goal_image_topic", "/cosmos/goal_image")
         p("goal_pose_topic", "/mission/goal_pose")
         p("decision_topic", "/cosmos/decision")
         p("map_frame", "map")
@@ -131,6 +133,7 @@ class CosmosBridgeNode(Node):
         self._depth: Image | None = None
         self._info: CameraInfo | None = None
         self._target = ""
+        self._goal_image: bytes | None = None
 
         self._tf_buffer = tf2_ros.Buffer()
         self._tf_listener = tf2_ros.TransformListener(self._tf_buffer, self)
@@ -147,6 +150,9 @@ class CosmosBridgeNode(Node):
         )
         self.create_subscription(
             String, value("goal_text_topic"), self._on_goal_text, 10
+        )
+        self.create_subscription(
+            CompressedImage, value("goal_image_topic"), self._on_goal_image, 1
         )
         self.create_subscription(
             PoseArray, value("frontiers_topic"), self._on_frontiers, 1
@@ -202,8 +208,17 @@ class CosmosBridgeNode(Node):
         with self._lock:
             self._edges = list(msg.data)
 
+    def _on_goal_image(self, msg: CompressedImage) -> None:
+        # Described on the next tick: the reasoner call blocks for a second
+        # and must not hold up the sensor callbacks.
+        with self._lock:
+            self._goal_image = bytes(msg.data)
+        self.get_logger().info("goal image received")
+
     def _on_goal_text(self, msg: String) -> None:
-        target = msg.data.strip()
+        self._set_target(msg.data.strip())
+
+    def _set_target(self, target: str) -> None:
         with self._lock:
             self._target = target
             self._commitment.release()
@@ -232,7 +247,27 @@ class CosmosBridgeNode(Node):
             return target, None
         return target, Snapshot(image, depth, info)
 
+    def _describe_goal_image(self) -> None:
+        """Replace the target with the phrase describing a new goal image."""
+        with self._lock:
+            photo, self._goal_image = self._goal_image, None
+        if photo is None:
+            return
+        start = time.monotonic()
+        try:
+            phrase = self._client.describe(photo)
+        except ReasonerError as exc:
+            self._publish_decision(
+                "(goal image)", None, time.monotonic() - start, None, f"reasoner: {exc}"
+            )
+            return
+        self._set_target(phrase)
+        self._publish_decision(
+            phrase, None, time.monotonic() - start, None, "goal image described"
+        )
+
     def _tick(self) -> None:
+        self._describe_goal_image()
         target, snap = self._snapshot()
         if not target:
             return

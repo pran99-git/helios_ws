@@ -1,0 +1,2 @@
+# Speech-to-text server, in its own venv: .venvs/voice
+faster-whisper==1.2.1
