@@ -2,11 +2,11 @@
 #
 # Consumes:  ZED RGB, aligned depth and camera_info; /cosmos/goal_text
 #            TF map -> odom -> base_link -> camera   read only
-# Produces:  /cosmos/goal_pose   geometry_msgs/PoseStamped, map frame
+# Produces:  /mission/goal_pose  geometry_msgs/PoseStamped, map frame
 #            /cosmos/decision    std_msgs/String, JSON report per decision
 #
-# The goal topic is deliberately NOT /rl/goal_pose: nothing drives from this
-# node until the supervisor and the collision monitor are in place.
+# The goal goes to rl_supervisor, never straight to a controller: the
+# supervisor picks the RL policy or Nav2, and nothing drives unless it runs.
 
 cosmos_bridge:
   ros__parameters:
@@ -19,7 +19,7 @@ cosmos_bridge:
     depth_topic: "/zed/zed_node/depth/depth_registered"            # depth aligned to that RGB, metres
     camera_info_topic: "/zed/zed_node/rgb/color/rect/camera_info"  # intrinsics of that RGB
     goal_text_topic: "/cosmos/goal_text"     # std_msgs/String target; empty string clears
-    goal_pose_topic: "/cosmos/goal_pose"     # output goal; non-finite position = cleared
+    goal_pose_topic: "/mission/goal_pose"    # rl_supervisor's input; non-finite position = cleared
     decision_topic: "/cosmos/decision"       # JSON: target, command, point, latency, goal, note
 
     map_frame: "map"          # frame goals are published in

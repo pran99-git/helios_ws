@@ -26,9 +26,9 @@ ros2 launch navigation_pkg navigation.launch.py               # 5. autonomy
 
 Four optional terminals sit on top of that: **6** runs the VLA policy instead
 of the global planner, **7** explores an unknown space with no goals from you,
-**8** drives with the RL policy instead of Nav2's controller, and **9** has
-Cosmos3-Edge turn a named target into a goal (a dry run: nothing drives from it
-yet).
+**8** drives with the RL policy instead of Nav2's controller, with an optional
+supervisor that falls back to Nav2, and **9** has Cosmos3-Edge turn a named
+target into a goal for that supervisor.
 
 Hold the **right shoulder button (R)** on the gamepad to drive. Everything below is the
 detail: what to check first, what each terminal actually starts, and what to do
@@ -633,14 +633,34 @@ ros2 topic hz   /cmd_vel_rl         # ~20.8 Hz while a goal is active
 What it measures, what it cannot do, and the parameters in full are in
 [`src/rl_pkg/rl_bridge/README.md`](src/rl_pkg/rl_bridge/README.md).
 
-## Terminal 9: Cosmos goal reasoning (optional, dry run)
+### Supervised: RL first, Nav2 when it fails
+
+Add the supervisor and send goals to `/mission/goal_pose` instead. It gives
+each goal to the policy, and hands the same goal to Nav2 when the policy goes
+silent, reports a fault for 2 s, or gains under 0.3 m in 15 s. When Nav2 fails
+or stalls too, it waits 10 s and asks Nav2 again, for as long as the goal
+stands.
+
+```bash
+ros2 launch rl_supervisor rl_supervisor.launch.py
+ros2 topic pub --once /mission/goal_pose geometry_msgs/PoseStamped \
+    '{header: {frame_id: map}, pose: {position: {x: 2.0, y: 1.0}, orientation: {w: 1.0}}}'
+ros2 topic echo /supervisor/status   # {"mode": "rl", "reason": "rl driving", ...}
+```
+
+> **Use one goal topic at a time.** With the supervisor running, a goal sent
+> straight to `/rl/goal_pose` or Nav2 bypasses it.
+
+Details in [`src/rl_pkg/rl_supervisor/README.md`](src/rl_pkg/rl_supervisor/README.md).
+
+## Terminal 9: Cosmos goal reasoning (optional)
 
 Name a target in words; Cosmos3-Edge finds it in the camera image and the
 bridge publishes a map goal 0.6 m short of it.
 
-**Nothing drives from this yet.** Goals go to `/cosmos/goal_pose`, which no
-controller reads. It needs terminal 2 (ZED RGB and depth) and terminal 4
-(`map` frame).
+Goals go to `/mission/goal_pose`, so **the rover drives to them only while the
+supervisor from terminal 8 runs**. Without it this is a dry run. It needs
+terminal 2 (ZED RGB and depth) and terminal 4 (`map` frame).
 
 One-time setup:
 
@@ -669,7 +689,7 @@ Clear the target with an empty string. Stop the server with
 |---|---|
 | `/cosmos/decision` | one JSON report every 2 s while a target is set |
 | `note` | `goal published`, `target not in view`, or the reason no goal came out |
-| `/cosmos/goal_pose` in RViz | a pose 0.6 m short of the target, facing it |
+| `/mission/goal_pose` in RViz | a pose 0.6 m short of the target, facing it |
 
 Details in [`src/cosmos_pkg/README.md`](src/cosmos_pkg/README.md).
 
@@ -825,8 +845,9 @@ ros2 topic pub -t 4 -r 2 /exploration/enable std_msgs/msg/Bool "{data: false}"
 # 8  RL policy (needs 5 for planner_server, and 4 = AMCL; does not avoid obstacles)
 ros2 launch rl_bridge rl_bridge.launch.py \
     policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/tracker_v3.onnx speed_scale:=0.6
+ros2 launch rl_supervisor rl_supervisor.launch.py   # optional: goals on /mission/goal_pose, Nav2 fallback
 
-# 9  Cosmos goal reasoning (needs 2 and 4; dry run, nothing drives from it)
+# 9  Cosmos goal reasoning (needs 2 and 4; drives only with the supervisor from 8)
 (cd ~/helios_ws/src/cosmos_pkg/cosmos_server && docker compose up -d)
 ros2 launch cosmos_bridge cosmos_bridge.launch.py
 ros2 topic pub --once /cosmos/goal_text std_msgs/msg/String "{data: 'the door'}"

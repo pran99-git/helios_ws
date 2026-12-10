@@ -27,7 +27,8 @@ consumed by any controller yet; see the umbrella [README](../README.md).
                 standoff_goal: 0.6 m short, facing the target
                        │
                        v
-                /cosmos/goal_pose          /cosmos/decision (JSON, every tick)
+                /mission/goal_pose         /cosmos/decision (JSON, every tick)
+                (to rl_supervisor)
 ```
 
 ## Files
@@ -51,7 +52,7 @@ consumed by any controller yet; see the umbrella [README](../README.md).
 | `/zed/zed_node/rgb/color/rect/image` | `sensor_msgs/Image` | in |
 | `/zed/zed_node/depth/depth_registered` | `sensor_msgs/Image` | in, metres |
 | `/zed/zed_node/rgb/color/rect/camera_info` | `sensor_msgs/CameraInfo` | in |
-| `/cosmos/goal_pose` | `geometry_msgs/PoseStamped` | out, map frame; non-finite position = cleared |
+| `/mission/goal_pose` | `geometry_msgs/PoseStamped` | out, map frame, read by `rl_supervisor`; non-finite position = cleared |
 | `/cosmos/decision` | `std_msgs/String` | out, JSON per decision |
 
 A decision report:

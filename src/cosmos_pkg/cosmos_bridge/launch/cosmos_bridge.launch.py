@@ -10,7 +10,7 @@ Runs on top of a stack that is already up:
 The server is not started here: it takes minutes to load and holds GPU memory,
 so it outlives any one launch.
 
-Publishes goals on /cosmos/goal_pose, which nothing consumes yet.
+Publishes goals on /mission/goal_pose, which rl_supervisor routes to a controller.
 """
 
 import os

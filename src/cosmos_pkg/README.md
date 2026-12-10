@@ -28,17 +28,21 @@ package.
        └──────────┬───────────┘  {"command","point"}    └────────────────────────┘
                   │ point + depth -> map, minus standoff
                   v
-          /cosmos/goal_pose  (map frame)   ──X──►  /rl/goal_pose   not wired yet
+          /mission/goal_pose (map frame) ──► rl_supervisor ──► RL policy, else Nav2
           /cosmos/decision   (JSON report)
 ```
 
-**The goal is not wired to any controller yet.** Connecting it to the RL
-policy waits on two pieces that do not exist:
+**The goal never reaches a controller directly.** It goes to
+[`rl_supervisor`](../rl_pkg/rl_supervisor/README.md), and the layers below keep
+it safe whoever ends up driving:
 
-| Missing piece | Why it comes first |
+| Layer | Job |
 |---|---|
-| `collision_monitor` on the final `/cmd_vel` | the only layer that stops the rover whoever drives |
-| A supervisor | demotes a failing RL policy to Nav2, and stops when both fail |
+| `rl_supervisor` | RL policy first; Nav2 on the same goal when it fails; wait and retry when Nav2 fails |
+| `person_obstacles` | People become costmap disks the planner routes around |
+| `collision_monitor` on the final `/cmd_vel` | Stops any command before contact, and before a person's keep-out |
+
+Without the supervisor running, goals go nowhere and nothing drives.
 
 ## What the reasoner is trusted with
 

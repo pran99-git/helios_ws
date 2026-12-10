@@ -4,8 +4,9 @@ Reinforcement learning for the Helios rover. Train a driving policy in MuJoCo,
 then deploy it behind the same `/cmd_vel` interface everything else on this
 robot already uses.
 
-This is an umbrella directory, like `perception_pkg` and `vla_pkg`. Only
-`rl_bridge` is a ROS package.
+This is an umbrella directory, like `perception_pkg` and `vla_pkg`. Its ROS
+packages are `rl_bridge`, which runs the policy, and `rl_supervisor`, which
+hands goals to the policy and falls back to Nav2 when it fails.
 
 ## Why there are two halves
 
@@ -45,7 +46,8 @@ under a millisecond. No HTTP boundary is needed, unlike OmniVLA.
 
 `/cmd_vel_rl` enters `twist_mux` at priority 30: **above** Nav2, so the policy
 is the primary controller and Nav2 is what the rover falls back to when this
-node stops publishing, and **below** `cmd_vel_joy`, so the joystick stays a
+node stops publishing (`rl_supervisor` makes that fallback deliberate, handing
+Nav2 the same goal), and **below** `cmd_vel_joy`, so the joystick stays a
 hard override and the heartbeat e-stop keeps working unchanged.
 
 Note which half owns the contract. `contract.py` and `limits.py` live in
@@ -62,6 +64,7 @@ question.
 |---|---|---|
 | `rl_sim/` | Simulation, environment, training, evaluation | no |
 | `rl_bridge/` | The ROS adapter that drives the rover, and the shared contract | yes |
+| `rl_supervisor/` | Goal routing: RL first, Nav2 on failure, stop when both fail | yes |
 
 ## The physics backend: CPU, not GPU
 
@@ -475,6 +478,8 @@ against a 48 ms control period. The GPU stays free for the ZED.
 
 - [`rl_bridge`](rl_bridge/README.md): the ROS adapter, the observation
   contract, and what the deployed policy cannot do
+- [`rl_supervisor`](rl_supervisor/README.md): when the policy counts as failed,
+  and how Nav2 takes over
 - [`low_level_control_pkg`](../low_level_control_pkg/README.md): owns
   `twist_mux`, `/cmd_vel` and the e-stop the policy sits behind
 - [`navigation_pkg`](../navigation_pkg/README.md): the velocity limits and

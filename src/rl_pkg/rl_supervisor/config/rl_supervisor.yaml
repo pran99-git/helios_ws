@@ -1,0 +1,33 @@
+# Who drives toward the mission goal: the RL policy, Nav2 when it fails, else nobody.
+#
+# Consumes:  /mission/goal_pose   PoseStamped from any goal source; non-finite = cancel
+#            /rl/status           rl_bridge's once-a-second status line
+#            TF map -> base_link
+# Produces:  /rl/goal_pose        goal for rl_bridge; non-finite = stand down
+#            navigate_to_pose     Nav2 action goal
+#            /supervisor/status   JSON: mode, reason, goal, last rl status
+
+rl_supervisor:
+  ros__parameters:
+    goal_topic: "/mission/goal_pose"     # one entry point for every goal source
+    rl_goal_topic: "/rl/goal_pose"       # rl_bridge's goal input
+    rl_status_topic: "/rl/status"        # rl_bridge's status output
+    nav2_action: "navigate_to_pose"      # Nav2 bt_navigator action
+    status_topic: "/supervisor/status"   # std_msgs/String, JSON
+    map_frame: "map"                     # frame of cancel messages and goals without one
+    base_frame: "base_link"              # rover frame for distance to goal
+    tick_rate: 2.0                       # Hz, how often the active controller is checked
+    # rl_bridge reports once a second; three missed reports means it is dead.
+    status_timeout: 3.0                  # s
+    fault_hold: 2.0                      # s an rl_bridge fault must persist before demotion
+    # The policy must close 0.3 m of straight-line distance every 15 s. A
+    # route around a wall can lengthen briefly; the window absorbs that.
+    progress_window: 15.0                # s, while the RL policy drives
+    # Nav2's own recoveries (spin, back up, wait) pause progress, so it gets
+    # longer. Nav2 can also hold a goal forever without moving or failing.
+    nav2_progress_window: 30.0           # s
+    min_progress: 0.3                    # m
+    goal_tolerance: 0.3                  # m, a little looser than rl_bridge's 0.25 m
+    same_goal_radius: 1.0                # m; a goal this close to the current one refines it
+    retry_period: 10.0                   # s to wait after Nav2 gives up before asking again
+    max_nav2_attempts: 0                 # per goal; 0 = keep waiting for the path to clear

@@ -5,9 +5,8 @@ the latest camera frame to the reasoner; on goto it lifts the answered point
 through the aligned depth map into the map frame and publishes a goal a
 standoff short of it, facing it. On explore it publishes the decision only.
 
-This node never drives and publishes no transforms. Its goal topic is not
-wired to any controller by default: the RL policy reads /rl/goal_pose, and
-connecting the two waits on the supervisor and the collision monitor.
+This node never drives and publishes no transforms. Its goals go to
+rl_supervisor, which hands them to the RL policy or Nav2.
 """
 
 from __future__ import annotations
@@ -70,7 +69,7 @@ class CosmosBridgeNode(Node):
         p("depth_topic", "/zed/zed_node/depth/depth_registered")
         p("camera_info_topic", "/zed/zed_node/rgb/color/rect/camera_info")
         p("goal_text_topic", "/cosmos/goal_text")
-        p("goal_pose_topic", "/cosmos/goal_pose")
+        p("goal_pose_topic", "/mission/goal_pose")
         p("decision_topic", "/cosmos/decision")
         p("map_frame", "map")
         p("base_frame", "base_link")
