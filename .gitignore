@@ -52,3 +52,6 @@ src/rl_pkg/rl_sim/assets/meshes/
 
 # Training runs: checkpoints, tensorboard logs and saved policies.
 src/rl_pkg/rl_sim/runs/
+
+#vla_test runs:
+/src/vla_pkg/vla_runs/
