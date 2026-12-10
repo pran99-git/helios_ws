@@ -42,6 +42,7 @@ from cosmos_bridge.exploration import Commitment, Frontier, choose_frontier
 from cosmos_bridge.grounding import (
     Intrinsics,
     back_project,
+    depth_in_metres,
     grid_to_pixel,
     ray_heading,
     sample_depth,
@@ -387,7 +388,9 @@ class CosmosBridgeNode(Node):
 
     def _ground(self, decision: Decision, snap: Snapshot) -> tuple[Pose2D | None, str]:
         """Lift the decision's point into a map-frame goal short of the target."""
-        depth = self._bridge.imgmsg_to_cv2(snap.depth, desired_encoding="32FC1")
+        depth = depth_in_metres(
+            self._bridge.imgmsg_to_cv2(snap.depth), snap.depth.encoding
+        )
         h, w = depth.shape
         info = snap.info
         k = Intrinsics(

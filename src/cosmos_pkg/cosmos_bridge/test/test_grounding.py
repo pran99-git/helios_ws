@@ -7,6 +7,7 @@ import pytest
 from cosmos_bridge.grounding import (
     Intrinsics,
     back_project,
+    depth_in_metres,
     grid_to_pixel,
     ray_heading,
     sample_depth,
@@ -75,3 +76,9 @@ def test_inside_the_standoff_there_is_no_goal() -> None:
 def test_ray_heading_points_from_camera_through_the_point() -> None:
     assert ray_heading(1.0, 1.0, 1.0, 2.0) == pytest.approx(math.pi / 2)
     assert ray_heading(0.0, 0.0, 0.0, 0.0) is None
+
+
+def test_openni_millimetre_depth_becomes_metres() -> None:
+    mm = np.array([[4058, 0]], dtype=np.uint16)
+    assert depth_in_metres(mm, "mono16")[0].tolist() == pytest.approx([4.058, 0.0])
+    assert depth_in_metres(np.array([[1.5]], np.float32), "32FC1").tolist() == [[1.5]]

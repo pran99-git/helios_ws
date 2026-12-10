@@ -48,6 +48,22 @@ class Intrinsics:
         )
 
 
+def depth_in_metres(depth: np.ndarray, encoding: str) -> np.ndarray:
+    """Convert a depth image to float32 metres.
+
+    Args:
+        depth: The image as decoded from the message.
+        encoding: The message's encoding. 16-bit depth (the ZED in OpenNI
+            mode) is millimetres; float depth is already metres.
+
+    Returns:
+        Depth in metres; 0 stays 0, meaning no reading.
+    """
+    if encoding in ("16UC1", "mono16"):
+        return depth.astype(np.float32) / 1000.0
+    return depth.astype(np.float32)
+
+
 def grid_to_pixel(point: tuple[int, int], width: int, height: int) -> tuple[int, int]:
     """Map a 0-1000 grid point to the pixel it falls in, clamped to the image."""
     u = min(width - 1, int(point[0] / GRID * width))
