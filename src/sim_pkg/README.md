@@ -41,7 +41,7 @@ anything that runs here runs on the rover the same way.
 | Laser | Hokuyo via `urg_node2` | Gazebo `gpu_lidar` on the URDF's `laser` frame |
 | Camera | ZED 2i wrapper | Gazebo RGB-D, depth cloud and IMU, on the ZED topics |
 | Visual odometry | ZED positional tracking | `vio_sim_node`: true twist plus noise |
-| twist_mux, e-stop, collision monitor | real | real (`roboclaw_driver.launch.py driver:=false`), except sensors may be silent 3 s, not 1 s: under a full stack Gazebo renders the depth camera every ~2 s of sim time |
+| Both muxes, e-stop, collision monitor | real | real (`roboclaw_driver.launch.py driver:=false`), except sensors may be silent 3 s, not 1 s: under a full stack Gazebo renders the depth camera every ~2 s of sim time |
 | Person detection | ZED object detection + `person_obstacles` | none: the collision monitor runs without its people source |
 | Wheel odometry, covariance, EKF | real | real |
 | Mappers, Nav2, VLA, RL, exploration | real | real |

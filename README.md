@@ -155,14 +155,15 @@ moving feeds straight back into the sensors.
  goal sentence/photo ─► vla_bridge ◄─HTTP─► omnivla_server              │
    + ZED RGB                 └───── FollowPath ────────────────►        │
                                                                         ▼
-                                                     /cmd_vel_smoothed  (prio 10)
-                                                                        │
+                           /cmd_vel_smoothed (10), _rl (30) ──► autonomy_mux
+                                                                        │ /cmd_vel_mux
+                                                                        ▼
+                                 /scan + ZED cloud + people ──► collision_monitor
+                                                                        │ /cmd_vel_safe (prio 10)
+                                                                        ▼
  gamepad ─► joy ─┬─► teleop_joy ─► /cmd_vel_joy    (prio 100) ──► twist_mux
                  └─► estop_node ─┬► /cmd_vel_estop (prio 250) ──►       │
-                                 └► /cmd_vel_lock  (lock, 200) ─►       │ /cmd_vel_mux
-                                                                        ▼
-                                          /scan + ZED cloud ──► collision_monitor
-                                                                        │ /cmd_vel
+                                 └► /cmd_vel_lock  (lock, 200) ─►       │ /cmd_vel
                                                                         ▼
                                                                roboclaw_driver
                                                                         │
@@ -218,8 +219,7 @@ robot is. Nav2 and the VLA layer publish no transforms either: they only read
 the tree.
 
 **4. There is exactly one way into the motors.** The RoboClaw driver listens to
-`/cmd_vel` and nothing else, and only the collision monitor publishes it, from
-what `twist_mux` forwards. Everything that wants the rover to move publishes on
+`/cmd_vel` and nothing else, and only `twist_mux` publishes it. Everything that wants the rover to move publishes on
 its own topic, and the mux forwards the highest-priority one that is still
 talking:
 
@@ -231,12 +231,12 @@ talking:
 | RL policy | `/cmd_vel_rl` | 30 | Above Nav2, which is its fallback |
 | Nav2 (and the VLA, through Nav2) | `/cmd_vel_smoothed` | 10 | Autonomy, whenever no human is driving |
 
-The mux's winner then passes the **collision monitor**, which slows any
-command that would bring the footprint within 1.2 s of an obstacle seen by the
-laser or the ZED cloud, or would enter a detected person's keep-out disk,
-joystick included, and never limits moving away. It stops the rover if a
-sensor or person detection goes silent, so **nothing drives without terminal 2
-running**.
+Autonomous commands pass the **collision monitor** first. It slows any that
+would bring the footprint within 1.2 s of an obstacle seen by the laser or the
+ZED cloud, or would enter a detected person's keep-out disk, and never limits
+moving away. It stops autonomy if a sensor or person detection goes silent, so
+**no autonomy without terminal 2 running**. The joystick is **not** checked, so
+the operator can always drive out of a tight spot.
 
 The lock is a heartbeat: `estop_node` keeps saying "clear" at 20 Hz, and if it
 stops, the mux engages the lock on its own. So if `estop_node` is not running,

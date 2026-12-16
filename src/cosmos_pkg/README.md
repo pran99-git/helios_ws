@@ -40,13 +40,13 @@ This is an umbrella directory, like `rl_pkg`. `cosmos_bridge` and
 
 **The goal never reaches a controller directly.** It goes to
 [`rl_supervisor`](../rl_pkg/rl_supervisor/README.md), and the layers below keep
-it safe whoever ends up driving:
+it safe whichever controller drives:
 
 | Layer | Job |
 |---|---|
 | `rl_supervisor` | RL policy first; Nav2 on the same goal when it fails; wait and retry when Nav2 fails |
 | `person_obstacles` | People become costmap disks the planner routes around |
-| `collision_monitor` on the final `/cmd_vel` | Stops any command before contact, and before a person's keep-out |
+| `collision_monitor` on every autonomous command | Stops any command before contact, and before a person's keep-out |
 
 Without the supervisor running, goals go nowhere and nothing drives.
 

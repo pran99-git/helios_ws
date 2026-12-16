@@ -1,32 +1,35 @@
-### Last check on every velocity command before the wheels.
+### Check on every autonomous velocity command before the wheels.
 #
-# Consumes:  /cmd_vel_mux    twist_mux's winner: joystick, RL, Nav2 or e-stop zeros
+# Consumes:  /cmd_vel_mux    autonomy_mux's winner: RL policy, VLA walker or Nav2
 #            /scan           Hokuyo, sees obstacles at the laser plane
 #            ZED point cloud sees obstacles below and above the laser plane
 #            /people/keep_out  a disk around every detected person (person_obstacles)
 #            TF odom -> base_link
-# Produces:  /cmd_vel        the only thing the RoboClaw driver listens to
+# Produces:  /cmd_vel_safe   into twist_mux, below the joystick and the e-stop
 #
-# Whoever drives, a command that would bring the footprint within
+# The joystick does NOT pass through here: the operator must be able to drive
+# the rover out of a tight spot.
+#
+# Whichever controller drives, a command that would bring the footprint within
 # time_before_collision of contact is scaled down until it would not. Moving
 # AWAY from an obstacle is never limited, so the rover cannot trap itself
 # against a wall, which a plain stop zone around the body would do.
 #
 # Fail-safe: if any source goes silent for source_timeout, the monitor stops
-# the rover. Driving therefore needs the sensors and person detection running
+# the rover. Autonomy therefore needs the sensors and person detection running
 # (terminal 2). The launch file drops the people source in simulation.
 #
-# A person whose keep-out disk already overlaps the footprint freezes the
-# rover in every direction until they step back: stop and wait.
+# A person whose keep-out disk already overlaps the footprint freezes autonomy
+# in every direction until they step back: stop and wait.
 
 collision_monitor:
   ros__parameters:
     base_frame_id: "base_link"          # heights below are relative to this frame
     odom_frame_id: "odom"               # frame the approach simulation runs in
-    cmd_vel_in_topic: "cmd_vel_mux"     # twist_mux output
-    cmd_vel_out_topic: "cmd_vel"        # RoboClaw driver input
+    cmd_vel_in_topic: "cmd_vel_mux"     # autonomy_mux output
+    cmd_vel_out_topic: "cmd_vel_safe"   # twist_mux's autonomy input
     state_topic: "collision_monitor_state"  # which zone acted, for logging and RViz
-    enable_stamped_cmd_vel: false       # the driver takes geometry_msgs/Twist
+    enable_stamped_cmd_vel: false       # both muxes use geometry_msgs/Twist
     transform_tolerance: 0.2            # s of TF age accepted for sensor data
     source_timeout: 1.0                 # s without sensor data before the rover is stopped; the launch file's source_timeout argument replaces it
     base_shift_correction: true         # compensate robot motion since each sensor stamp

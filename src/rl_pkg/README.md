@@ -41,10 +41,10 @@ under a millisecond. No HTTP boundary is needed, unlike OmniVLA.
    │    limits.py         the velocity envelope│
    └───────────────────┬──────────────────────┘
                        │
-             twist_mux ─┴─► /cmd_vel_mux ─► collision_monitor ─► /cmd_vel ─► roboclaw_driver
+          autonomy_mux ─┴─► collision_monitor ─► twist_mux ─► /cmd_vel ─► roboclaw_driver
 ```
 
-`/cmd_vel_rl` enters `twist_mux` at priority 30: **above** Nav2, so the policy
+`/cmd_vel_rl` enters `autonomy_mux` at priority 30: **above** Nav2, so the policy
 is the primary controller and Nav2 is what the rover falls back to when this
 node stops publishing (`rl_supervisor` makes that fallback deliberate, handing
 Nav2 the same goal), and **below** `cmd_vel_joy`, so the joystick stays a

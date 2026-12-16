@@ -4,9 +4,9 @@ Decides who drives toward a goal: the RL policy first, Nav2 when the policy
 fails, and nobody when Nav2 fails too. It never publishes a velocity. It only
 hands the goal to one controller at a time and takes it back.
 
-Collision safety does **not** live here. The collision monitor below
-`twist_mux` protects the rover whoever drives, including while this node is
-switching controllers. This node decides who should be trying.
+Collision safety does **not** live here. The collision monitor
+checks every command from either controller, including while this node is
+switching between them. This node decides who should be trying.
 
 ---
 
@@ -23,10 +23,10 @@ switching controllers. This node decides who should be trying.
                  rl_bridge         Nav2 bt_navigator
                      │               │
         /cmd_vel_rl (30)      /cmd_vel_smoothed (10)
-                     └──► twist_mux ──► collision_monitor ──► /cmd_vel
+                     └──► autonomy_mux ──► collision_monitor ──► twist_mux ──► /cmd_vel
 ```
 
-A stood-down controller falls silent, and `twist_mux`'s 0.5 s timeout hands
+A stood-down controller falls silent, and `autonomy_mux`'s 0.5 s timeout hands
 the rover to the next input. With both silent nothing moves.
 
 ---

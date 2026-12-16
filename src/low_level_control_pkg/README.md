@@ -36,24 +36,21 @@ and `teleop.launch.py` together reintroduces the problem, because
 `teleop.launch.py` bundles its own copy of the driver.
 
 ```
-     joystick                         Nav2 / VLA policy
-        │         │                          │
+     joystick                         RL policy / VLA / Nav2
+        │         │                          │ /cmd_vel_rl (30), _walker (20), _smoothed (10)
         │         ▼                          ▼
-        │    estop_node               velocity_smoother
-        │         │ /cmd_vel_estop (zeros)   │ /cmd_vel_smoothed
-        │         │ priority 250             │ priority 10
-        │         │ /cmd_vel_lock  lock 200  │
-        ▼         │                          │
-  teleop_joy_node │                          │
+        │    estop_node                 autonomy_mux
+        │         │ /cmd_vel_estop (zeros)   │ /cmd_vel_mux
+        │         │ priority 250             ▼
+        │         │ /cmd_vel_lock     collision_monitor  ◄── /scan, ZED cloud, people
+        ▼         │ lock 200                 │ /cmd_vel_safe
+  teleop_joy_node │                          │ priority 10
         │ /cmd_vel_joy                       │
         │ priority 100                       │
         └─────────┴──────────┬───────────────┘
                              ▼
-                   twist_mux
-                       │ /cmd_vel_mux
-                       ▼
-                   collision_monitor  ◄── sole publisher of /cmd_vel   ◄── /scan, ZED cloud
-                       │
+                   twist_mux  ◄── sole publisher of /cmd_vel
+                       │ /cmd_vel
                        ▼
                    roboclaw_driver_node  ◄── sole owner of both serial ports
                        │           │
@@ -181,7 +178,7 @@ Engaging publishes **two** things, because neither alone is enough:
 | Topic | Priority | Why |
 |---|---|---|
 | `/cmd_vel_estop` (zeroed Twist) | **250**, above the lock | Stops the rover *now*. A commanded zero starts the driver's ramp immediately, ~0.09 m from 0.40 m/s. Letting the lock silence the mux instead would mean waiting out `cmd_timeout` first, ~0.28 m |
-| `/cmd_vel_lock` (Bool heartbeat) | lock at **200** | Blocks teleop (100) and Nav2 (10). Published continuously, false as well as true: twist_mux's 0.5 s lock timeout means **if this node dies the lock engages by itself**. The rover moves only while the safety node is alive and saying it may |
+| `/cmd_vel_lock` (Bool heartbeat) | lock at **200** | Blocks teleop (100) and autonomy (10). Published continuously, false as well as true: twist_mux's 0.5 s lock timeout means **if this node dies the lock engages by itself**. The rover moves only while the safety node is alive and saying it may |
 
 The zeros sit *above* the lock deliberately, so the lock does not block the very
 command that does the stopping.
@@ -329,7 +326,7 @@ you left it" and "the stick is gone" until `joy_timeout` expires.
 > ### A dropped link hands control to autonomy
 >
 > Once teleop falls silent, `twist_mux` times out `/cmd_vel_joy` after 0.5 s
-> and falls through to `/cmd_vel_smoothed`. **If Nav2 is running, it resumes
+> and falls through to autonomy. **If Nav2 is running, it resumes
 > driving**, roughly 1.5 s after the link dropped. The rover brakes, pauses,
 > then carries on toward its goal.
 >
@@ -345,23 +342,22 @@ Recompute these whenever `max_vx` or `drive_accel` changes. The numbers are in
 
 | File | Starts | When to use |
 |---|---|---|
-| `roboclaw_driver.launch.py` | Driver, `twist_mux`, e-stop, collision monitor | With the full stack. **The normal choice.** |
+| `roboclaw_driver.launch.py` | Driver, both muxes, e-stop, collision monitor | With the full stack. **The normal choice.** |
 | `joy_teleop.launch.py` | `joy_node` + `teleop_joy_node` | Alongside anything; no hardware access |
 | `teleop.launch.py` | Both of the above | Standalone bench test of this package alone |
 
 `joy_teleop.launch.py` and `teleop.launch.py` accept `joy_dev:=/dev/input/js1`
 if the gamepad enumerates elsewhere.
 
-`collision_monitor:=false`, on either launch file above that starts the driver,
-restores the direct `twist_mux` -> `/cmd_vel` path. `people:=false` keeps the
-monitor but drops its person source, which `sim_pkg` uses since Gazebo has no
-person detection. The monitor stops the rover
-while the sensors are silent, so a bench test without the perception stack
-needs it off. Wheels off the ground only.
+`roboclaw_driver.launch.py collision_monitor:=false` sends autonomy to
+`twist_mux` unchecked, for bench work with the wheels off the ground only.
+`people:=false` keeps the monitor but drops its person source, which `sim_pkg`
+uses since Gazebo has no person detection. Teleop bypasses the monitor, so it
+works with no sensors running.
 
-`roboclaw_driver.launch.py driver:=false` starts `twist_mux` and the e-stop
+`roboclaw_driver.launch.py driver:=false` starts the muxes and the e-stop
 without the serial driver. [`sim_pkg`](../sim_pkg/README.md) uses it, so the
-simulated driver sits under the rover's real mux and e-stop.
+simulated driver sits under the rover's real muxes and e-stop.
 
 Do not run `teleop.launch.py` when `roboclaw_driver.launch.py` is already
 running, or you get two drivers on one serial port.
@@ -567,17 +563,21 @@ If any of these does not stop the wheels, do not put the rover on the floor.
 
 ### Collision monitor
 
-Nav2's `collision_monitor` sits between `twist_mux` and the driver, configured
-in `config/collision_monitor.yaml`. It protects against obstacles whoever is
-driving: the joystick, the RL policy or Nav2.
+Nav2's `collision_monitor` sits between `autonomy_mux` and `twist_mux`,
+configured in `config/collision_monitor.yaml`. It checks every autonomous
+command: the RL policy, the VLA walker and Nav2.
+
+> **The joystick is not checked.** The operator has to be able to drive the
+> rover out of a tight spot, so under teleop nothing but the operator keeps it
+> off people and obstacles.
 
 | Behaviour | How |
 |---|---|
 | Slows before contact | Each command is simulated forward; speed is capped at (distance to contact) / 1.2 s |
 | Never traps the rover | Only motion TOWARD an obstacle is limited; backing away is free |
 | Covers strafing and rotation | The simulation uses the full twist and the footprint's corners |
-| Keeps off people | `/people/keep_out` from `person_obstacles`: the footprint never enters 0.45 m of a person's centre |
-| Fails safe | Laser, ZED cloud or person detection silent for 1 s, or TF missing: the rover is stopped |
+| Keeps off people | `/people/keep_out` from `person_obstacles`: the footprint never enters 0.35 m of a person's centre |
+| Fails safe | Laser, ZED cloud or person detection silent for 1 s, or TF missing: autonomy is stopped |
 | Sees low and high obstacles | ZED cloud from 36 mm above the floor to 0.5 m above the axle |
 
 Measured in `sim_pkg`, driving at a wall at 0.35 m/s: full speed until about

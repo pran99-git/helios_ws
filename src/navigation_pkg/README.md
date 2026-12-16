@@ -186,7 +186,9 @@ smoother so the driver only ever receives ramped commands:
 ```
 controller_server ──► /cmd_vel_nav ──► velocity_smoother ──► /cmd_vel_smoothed
                                                                       │
-                          teleop_joy_node ──► /cmd_vel_joy ──┐        │
+                                          autonomy_mux ──► collision_monitor
+                                                                      │
+                          teleop_joy_node ──► /cmd_vel_joy ──┐        │ /cmd_vel_safe
                                               (priority 100) │        │ (10)
                                                              ▼        ▼
                                                           twist_mux
@@ -201,7 +203,7 @@ what lets the joystick override a goal in progress.
 
 > ### Teleop outranks navigation, by design
 >
-> Both feed `twist_mux`, which is started with the driver and is the only
+> Both reach `twist_mux`, which is started with the driver and is the only
 > publisher of `/cmd_vel`. The joystick sits at priority 100 and Nav2 at 10, so
 > holding the deadman overrides a goal in progress and releasing it hands
 > control back. Run them together.
@@ -339,14 +341,16 @@ ros2 topic hz /local_plan         # MPPI's chosen trajectory, ~20 Hz
 
 ```bash
 ros2 topic hz /cmd_vel_nav        # controller output
-ros2 topic hz /cmd_vel_smoothed   # smoothed, into twist_mux
-ros2 topic hz /cmd_vel_mux        # twist_mux output, into the collision monitor
-ros2 topic hz /cmd_vel            # collision_monitor output, what the driver consumes
+ros2 topic hz /cmd_vel_smoothed   # smoothed, into autonomy_mux
+ros2 topic hz /cmd_vel_mux        # autonomy_mux output, into the collision monitor
+ros2 topic hz /cmd_vel_safe       # collision_monitor output, into twist_mux
+ros2 topic hz /cmd_vel            # twist_mux output, what the driver consumes
 ```
 
 If `/cmd_vel_nav` publishes but `/cmd_vel_smoothed` does not, the smoother is
 not active. If `/cmd_vel_smoothed` publishes but `/cmd_vel` does not, either
-`twist_mux` is not running or the joystick is holding priority.
+a mux is not running, the collision monitor is stopping the rover, or the
+joystick is holding priority.
 
 **5. It turns to face its goal.** Give it a goal directly to one side in an
 open space. It should rotate in place to face the goal, then drive to it, and
@@ -398,8 +402,8 @@ raytracing clears them.
 
 Both costmaps carry a third layer, fed by
 [`person_obstacles`](../perception_pkg/camera/person_obstacles/README.md).
-Every person the ZED detects becomes a lethal disk of radius 0.6 m, so the
-planner routes around them with room to spare. When the gap is too narrow
+Every person the ZED detects becomes a lethal disk of radius 0.45 m, so the
+planner routes around them. When the gap is too narrow
 there is no route, and the rover waits for them to move.
 
 | Source | Marks or clears | What it is |

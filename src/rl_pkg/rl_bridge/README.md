@@ -22,15 +22,17 @@ it, not a layer inside the loop. Nothing in this package hands a path to
                                     limits.py   scale + rate limit
                                                         │
                                                         v
-     cmd_vel_estop (250) ─┐                       /cmd_vel_rl
-     cmd_vel_joy   (100) ─┤                        priority 30
-     cmd_vel_rl     (30) ─┼──► twist_mux ──► collision_monitor ──► /cmd_vel ──► roboclaw_driver
-     cmd_vel_walker (20) ─┤
-     cmd_vel_smoothed(10)─┘      Nav2, the fallback
+                                                  /cmd_vel_rl
+                                                   priority 30
+     cmd_vel_rl      (30) ─┐
+     cmd_vel_walker  (20) ─┼─► autonomy_mux ─► collision_monitor ─► /cmd_vel_safe
+     cmd_vel_smoothed(10) ─┘   (Nav2 is the fallback)                    │ (10)
+     cmd_vel_estop  (250) ─┐                                             ▼
+     cmd_vel_joy    (100) ─┴──────────────────────────────────────► twist_mux ─► /cmd_vel ─► roboclaw_driver
 ```
 
 Priority 30 is the whole fallback mechanism. While this node publishes it
-outranks Nav2; when it stops, `twist_mux` times its input out after 0.5 s and
+outranks Nav2; when it stops, `autonomy_mux` times its input out after 0.5 s and
 Nav2 takes the rover back. The joystick and the e-stop both outrank it.
 
 ## The contract, and why it is shared code
