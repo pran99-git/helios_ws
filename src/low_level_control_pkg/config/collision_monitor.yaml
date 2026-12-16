@@ -12,8 +12,9 @@
 #
 # Whichever controller drives, a command that would bring the footprint within
 # time_before_collision of contact is scaled down until it would not. Moving
-# AWAY from an obstacle is never limited, so the rover cannot trap itself
-# against a wall, which a plain stop zone around the body would do.
+# AWAY from an obstacle outside the box is not limited. Once min_points sensor
+# points are INSIDE the box, every direction is stopped and only the joystick
+# can free the rover, so the planner's footprint must not be smaller than it.
 #
 # Fail-safe: if any source goes silent for source_timeout, the monitor stops
 # the rover. Autonomy therefore needs the sensors and person detection running

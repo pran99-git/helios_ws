@@ -574,7 +574,8 @@ command: the RL policy, the VLA walker and Nav2.
 | Behaviour | How |
 |---|---|
 | Slows before contact | Each command is simulated forward; speed is capped at (distance to contact) / 1.2 s |
-| Never traps the rover | Only motion TOWARD an obstacle is limited; backing away is free |
+| Leaves room to back off | Outside the 0.25 m box only motion TOWARD an obstacle is limited |
+| **Can hold the rover in place** | Three sensor points inside that box stop autonomy in every direction. Free it with the joystick. Nav2's global footprint is the same box, so routes stay out of it |
 | Covers strafing and rotation | The simulation uses the full twist and the footprint's corners |
 | Keeps off people | `/people/keep_out` from `person_obstacles`: the footprint never enters 0.35 m of a person's centre |
 | Fails safe | Laser, ZED cloud or person detection silent for 1 s, or TF missing: autonomy is stopped |

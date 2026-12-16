@@ -131,7 +131,7 @@ controller_server:
         cost_weight: 8.0            # penalty for driving into costmap cost
         near_collision_cost: 253
         critical_cost: 300.0          # cost treated as effectively lethal
-        consider_footprint: true     # true is exact but much slower; see README
+        consider_footprint: true     # exact footprint check; false is faster, approximate
         collision_cost: 1000000.0
         near_goal_distance: 1.0       # m, relaxes obstacle cost near the goal
         trajectory_point_step: 2
@@ -289,7 +289,7 @@ controller_server:
         cost_weight: 8.0            # penalty for driving into costmap cost
         near_collision_cost: 253
         critical_cost: 300.0          # cost treated as effectively lethal
-        consider_footprint: true     # true is exact but much slower; see README
+        consider_footprint: true     # exact footprint check; false is faster, approximate
         collision_cost: 1000000.0
         near_goal_distance: 1.0       # m, relaxes obstacle cost near the goal
         trajectory_point_step: 2
@@ -448,7 +448,9 @@ global_costmap:
       # Rectangular footprint, not robot_radius: this base is 0.38 x 0.38 at the
       # wheel extremities (wheels reach x=+-0.186 and y=+-0.1875 in base.xacro)
       # and a circumscribing circle would refuse gaps it actually fits through.
-      footprint: "[[0.19, 0.19], [0.19, -0.19], [-0.19, -0.19], [-0.19, 0.19]]"
+      # The planner uses collision_monitor.yaml's box (0.06 m of margin per
+      # side) instead: a route inside it is one the monitor refuses to drive.
+      footprint: "[[0.25, 0.25], [0.25, -0.25], [-0.25, -0.25], [-0.25, 0.25]]"  # m, keep equal to FootprintApproach
       plugins: ["static_layer", "obstacle_layer", "people_layer", "inflation_layer"]
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
@@ -497,12 +499,11 @@ global_costmap:
           raytrace_min_range: 0.0      # m
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        inflation_radius: 0.45        # m, ~1.7x the 0.27 m circumscribed radius
-        # Must decay to near-zero by inflation_radius. At 3.0 the exponential is
-        # still at ~116 when it is truncated, leaving a cost cliff that flips
-        # MPPI's chosen trajectory between cycles, and a high plateau with no
-        # gradient in corridors under ~1.3 m wide.
-        cost_scaling_factor: 12.0     # higher = cost falls off faster with distance
+        # Wide and gentle, so routes keep well clear where there is room and
+        # only approach the footprint's limit where there is not. The cost
+        # still decays to near zero by inflation_radius.
+        inflation_radius: 0.70        # m from an obstacle that costs anything
+        cost_scaling_factor: 6.0      # 1/m, higher = cost falls off faster with distance
 
 # --------------------------------------------------------------- local costmap ---
 local_costmap:
@@ -603,4 +604,7 @@ local_costmap:
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         inflation_radius: 0.45        # m
-        cost_scaling_factor: 12.0     # see the global costmap note above
+        # Must decay to near-zero by inflation_radius. At 3.0 the exponential is
+        # still at ~116 when it is truncated, leaving a cost cliff that flips
+        # MPPI's chosen trajectory between cycles.
+        cost_scaling_factor: 12.0     # 1/m, higher = cost falls off faster with distance

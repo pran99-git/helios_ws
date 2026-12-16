@@ -222,8 +222,10 @@ first, then mirror it here.
 
 | Parameter | Value | Source |
 |---|---|---|
-| `footprint` | 0.38 x 0.38 m square | Wheels reach x = ±0.186, y = ±0.1875 |
-| `inflation_radius` | 0.45 m | ~1.7x the 0.27 m circumscribed radius |
+| `footprint` (local) | 0.38 x 0.38 m square | Wheels reach x = ±0.186, y = ±0.1875 |
+| `footprint` (global) | 0.50 x 0.50 m square | Equal to the collision monitor's box; a tighter route is one it refuses to drive. Gaps under 0.5 m count as closed |
+| `inflation_radius` (local) | 0.45 m | ~1.7x the 0.27 m circumscribed radius |
+| `inflation_radius` / `cost_scaling_factor` (global) | 0.70 m, 6.0 /m | Wide and gentle: routes keep clear where there is room |
 | `vx_max` / `wz_max` | 0.35 m/s, 0.80 rad/s | At or below `roboclaw.yaml`'s 0.40 m/s; Nav2 is the cautious fallback under `rl_bridge` |
 | `vy_max` / `vx_min` | 0.15 m/s, 0.0 m/s | Strafe is a correction axis; no reverse while following a path, `BackUp` handles dead ends |
 | Smoother `min_velocity` vx | -0.20 m/s | Room for `BackUp` at 0.15 m/s, nothing more |
@@ -248,9 +250,8 @@ instead of 2000/56) because of the ZED's load on this Jetson. Cost scales with
 | There is CPU headroom | Raise `batch_size` toward 2000; path quality improves |
 | Paths clip corners | Raise `time_steps` for a longer horizon |
 
-`CostCritic.consider_footprint` is `false`. Setting it `true` is exact rather
-than using the inscribed-circle approximation, but it is markedly slower. Turn
-it on only if the rover clips obstacles in tight spaces and you have the CPU.
+`CostCritic.consider_footprint` is `true`: exact, but markedly slower than the
+inscribed-circle approximation that `false` selects.
 
 ---
 
