@@ -11,14 +11,14 @@ person_obstacles:
     base_frame: "base_link"            # frame the clouds are published in
     person_label: "PERSON"             # ZED class name for people, as the wrapper sends it; case ignored
     min_confidence: 50.0               # 0-100; the ZED's own class threshold applies first
-    max_range: 8.0                     # m from the camera; farther detections are ignored
+    max_range: 5.0                     # m from the camera; a disk past clearing_radius would never be erased
     # Planner keeps the footprint outside this disk, so it routes around the
     # person with room to spare, or finds no route and the rover waits.
-    personal_space_radius: 0.6         # m from the person's centre
-    # The collision monitor will not let the footprint into this disk,
-    # whoever drives. Smaller than personal space so the planner's route
-    # never trips it in normal driving.
-    keep_out_radius: 0.45              # m from the person's centre
+    personal_space_radius: 0.45        # m from the person's centre, ~0.2 m off a 0.25 m body
+    # The collision monitor will not let autonomy take the footprint into this
+    # disk. It adds its own 0.06 m margin, so keep this at least 0.06 m under
+    # personal space or the planner's own route trips it.
+    keep_out_radius: 0.35              # m from the person's centre, ~0.1 m off a 0.25 m body
     point_spacing: 0.04                # m between disk points; below the 0.05 m costmap cell
     clearing_radius: 6.0               # m; people_layer forgets disks inside this each cycle
     point_height: 0.12                 # m above base_link; inside every consumer's height band

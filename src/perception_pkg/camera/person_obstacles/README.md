@@ -21,20 +21,20 @@ reads the wrapper's own `zed_msgs/ObjectsStamped`, and publishes only standard
                     ┌─────────────────────────┼──────────────────────────┐
                     ▼                         ▼                          ▼
         /people/personal_space        /people/clearing           /people/keep_out
-        disk r = 0.6 m per person     ring r = 6 m round rover   disk r = 0.45 m per person
+        disk r = 0.45 m per person    ring r = 6 m round rover   disk r = 0.35 m per person
                     │                         │                          │
                     └──► people_layer ◄───────┘                          ▼
                          (local + global costmap)               collision_monitor
                               │                                 (low_level_control_pkg)
                               ▼                                          │
                     planner routes round, or no route: wait     footprint never enters,
-                                                                whoever drives
+                                                                RL or Nav2 driving
 ```
 
 | Consumer | Uses | Effect |
 |---|---|---|
-| Nav2 costmaps, `people_layer` | personal space + clearing | Routes keep the footprint 0.6 m from a person's centre. No route means no motion |
-| `collision_monitor` | keep-out | Slows and stops any command, RL or joystick included, before the footprint reaches 0.45 m of a person |
+| Nav2 costmaps, `people_layer` | personal space + clearing | Routes keep the footprint 0.45 m from a person's centre. No route means no motion |
+| `collision_monitor` | keep-out | Slows and stops any autonomous command before the footprint reaches 0.35 m of a person. The joystick is not checked |
 
 The RL policy reads only the laser, so the collision monitor is what keeps it
 off people. Nav2 sees both.
@@ -46,7 +46,7 @@ off people. Nav2 sees both.
 For every detection message, empty or not:
 
 1. Keep detections labelled `PERSON` (case ignored) with confidence of at least 50 and within
-   8 m. A tracker state of `SEARCHING` still counts: the SDK predicts a briefly
+   5 m, so every disk stays inside the clearing ring. A tracker state of `SEARCHING` still counts: the SDK predicts a briefly
    occluded person for 2 s, which is the safe choice.
 2. Transform each centre from the camera frame to `base_link`, at the image's
    timestamp.
@@ -62,16 +62,17 @@ in `obstacle_layer` and are untouched by that sweep.
 
 **Why it publishes when nobody is there.** An empty cloud means "no people".
 No cloud at all means detection stopped, and the collision monitor's source
-timeout then stops the rover. A missing transform also publishes nothing, for
+timeout then stops autonomy. A missing transform also publishes nothing, for
 the same reason.
 
 | Situation | Result |
 |---|---|
-| Person ahead, room to pass | Planner routes around the 0.6 m disk |
+| Person ahead, room to pass | Planner routes around the 0.45 m disk |
 | Person ahead, gap too narrow | No route; rover waits until they move |
-| Anyone drives straight at a person | Collision monitor ramps down and stops 0.45 m + footprint margin away |
-| Person walks up to a stopped rover | Keep-out overlaps the footprint: rover frozen in every direction until they step back |
-| Detection stops (ZED down, OD off) | Collision monitor stops the rover |
+| RL or Nav2 drives straight at a person | Collision monitor ramps down and stops 0.35 m + footprint margin away |
+| The operator drives at a person | **Nothing stops it**: the joystick bypasses the monitor |
+| Person walks up to a stopped rover | Keep-out overlaps the footprint: autonomy frozen in every direction until they step back; the joystick still drives |
+| Detection stops (ZED down, OD off) | Collision monitor stops autonomy |
 
 ---
 
