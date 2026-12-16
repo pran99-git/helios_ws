@@ -28,6 +28,8 @@ cosmos_bridge:
     map_frame: "map"          # frame goals are published in
     base_frame: "base_link"   # robot frame, for the standoff direction
     standoff: 0.6             # m to stop short of the target; footprint half-diagonal is 0.27 m
+    sighting_radius: 1.5      # m; sightings this close are the same object, and two must agree before arrival counts
+    target_retry_time: 120.0  # s a target position nobody could drive to is ignored
     jpeg_quality: 90          # 0-100, frame encoding for the request
 
     depth_window: 5           # px half-size of the window the target depth is the median of

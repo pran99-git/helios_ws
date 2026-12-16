@@ -106,6 +106,12 @@ class Commitment:
         """Stops pursuing the current frontier."""
         self.goal = None
 
+    def reject(self, now: float) -> None:
+        """Gives up on the current frontier and keeps it unavailable a while."""
+        if self.goal is not None:
+            self.rejected.append((self.goal.x, self.goal.y, now + self.rejection_time))
+        self.goal = None
+
     def holds(
         self, robot_x: float, robot_y: float, frontiers: list[Frontier], now: float
     ) -> bool:
@@ -119,8 +125,9 @@ class Commitment:
         )
         timed_out = now - self.since > self.timeout
         if timed_out:
-            self.rejected.append((g.x, g.y, now + self.rejection_time))
-        if reached or not present or timed_out:
+            self.reject(now)
+            return False
+        if reached or not present:
             self.goal = None
             return False
         return True

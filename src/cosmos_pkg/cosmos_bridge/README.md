@@ -60,7 +60,7 @@ see the umbrella [README](../README.md).
 | `/zed/zed_node/depth/depth_registered` | `sensor_msgs/Image` | in, metres |
 | `/zed/zed_node/rgb/color/rect/camera_info` | `sensor_msgs/CameraInfo` | in |
 | `/mission/goal_pose` | `geometry_msgs/PoseStamped` | out, map frame, read by `rl_supervisor`; non-finite position = cleared |
-| `/supervisor/status` | `std_msgs/String` | in, JSON; `reached` ends the mission |
+| `/supervisor/status` | `std_msgs/String` | in, JSON; `reached` ends the mission, a failure drops the goal |
 | `/cosmos/decision` | `std_msgs/String` | out, JSON per decision |
 | `/exploration/frontiers` | `geometry_msgs/PoseArray` | in, from `frontier_detector` |
 | `/exploration/frontier_edges` | `std_msgs/Float32MultiArray` | in, metres, same order as the poses |
@@ -76,19 +76,50 @@ A decision report:
 valid depth at the point, TF unavailable, already within the standoff, or the
 reasoner failed. While exploring it adds how the frontier was chosen.
 
+Every report is also logged, so a finished run can be read back from
+`~/.ros/log`.
+
 ## A mission: start, stop, arrive
 
 | Event | What happens |
 |---|---|
-| Text or photo goal | The target is set, replacing any earlier one |
+| Text or photo goal | The target is set, replacing any earlier one. "go to the fridge" becomes "the fridge" |
 | Empty text, or text starting with a stop word ("stop", "please stop", "cancel", "wait") | Target cleared, goal cancelled; an answer still in flight is dropped |
-| The supervisor reports the target's goal reached, or the target is within the standoff | Target cleared; the rover stays put until the next goal |
+| Target's goal reached, or target within the standoff, after **two agreeing sightings** | Target cleared; the rover stays put until the next goal |
+| Target's goal reached after one sighting only | Treated as a false sighting; the search goes on |
+| Target out of view after a sighting | Keeps driving to where it was last seen |
+| One sighting far from a confirmed target | Ignored until a second one agrees |
+| Nobody can drive to the target | Its position is ignored for `target_retry_time`; the search goes on |
+| No route to a frontier | Another frontier at once |
 | A frontier is reached | The search goes on |
 
 Send goals with `send_goal`. It repeats the message until the bridge
 acknowledges it in `/cosmos/decision`, and fails with `NOT CONFIRMED`
 otherwise. `ros2 topic pub --once` can exit after reaching only another
 subscriber, such as a bag recorder.
+
+**Name an object, not an instruction or a room.** The verb is stripped because
+it makes the reasoner claim things it cannot see. On 40 frames of a lab with no
+fridge, kitchen or drawing room, sightings claimed:
+
+| Target | With "go to" | Name only |
+|---|---|---|
+| the fridge | 4 | **0** |
+| the kitchen | 6 | **1** |
+| the drawing room | 9 | **0** |
+
+## What closes the loop
+
+The reasoner itself has no memory and gets no feedback: each request is one
+camera frame and the target's name. The loop is closed around it, by this node:
+
+```
+ new frame every 2 s ──► reasoner ──► goal ──► supervisor ──► RL / Nav2 ──► rover moves
+        ▲                               ▲           │                           │
+        │                               └───────────┘                           │
+        │                     reached / no route / gave up                      │
+        └───────────────────────────────────────────────────────────────────────┘
+```
 
 ## Image goals: a photo becomes a phrase
 
@@ -131,7 +162,9 @@ answer grounds it switches to driving at the target.
 ```
    explore answer
         │
-        ├─ committed to a frontier, not reached, still there, under 60 s ──► keep it
+        ├─ target seen before ──► keep driving to where it was last seen
+        │
+        ├─ committed to a frontier, reachable, still there, under 60 s ──► keep it
         │
         ├─ ask: "which way should the rover look for <target>?" ──► point
         │        point ──► camera ray ──► map heading

@@ -80,3 +80,10 @@ def test_reaching_a_frontier_does_not_reject_it() -> None:
     c = commitment()
     c.holds(3.7, 0.0, [AHEAD], 10.0)
     assert c.available([AHEAD], 11.0) == [AHEAD]
+
+
+def test_an_unreachable_frontier_is_skipped_for_a_while() -> None:
+    c = commitment()
+    c.reject(5.0)
+    assert c.goal is None
+    assert c.available([AHEAD, LEFT], 6.0) == [LEFT]

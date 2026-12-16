@@ -6,7 +6,8 @@ word cancels. Every decision period the node sends the latest camera frame to th
 through the aligned depth map into the map frame and publishes a goal a
 standoff short of it, facing it. On explore it asks which way to look, and
 sends the rover to the classical frontier that best matches that heading.
-The mission ends when the rover reaches the target.
+The mission ends when the rover reaches a target that more than one frame
+agreed on. Places the supervisor finds no way to are dropped for a while.
 
 This node never drives and publishes no transforms. Its goals go to
 rl_supervisor, which hands them to the RL policy or Nav2.
@@ -86,6 +87,8 @@ class CosmosBridgeNode(Node):
         p("map_frame", "map")
         p("base_frame", "base_link")
         p("standoff", 0.6)
+        p("sighting_radius", 1.5)
+        p("target_retry_time", 120.0)
         p("jpeg_quality", 90)
         p("depth_window", 5)
         p("min_depth", 0.3)
@@ -139,7 +142,8 @@ class CosmosBridgeNode(Node):
         self._image: Image | None = None
         self._depth: Image | None = None
         self._info: CameraInfo | None = None
-        self._mission = Mission()
+        self._mission = Mission(value("sighting_radius"))
+        self._target_retry_time: float = value("target_retry_time")
         self._goal_image: bytes | None = None
 
         self._tf_buffer = tf2_ros.Buffer()
@@ -228,22 +232,60 @@ class CosmosBridgeNode(Node):
 
     def _on_goal_text(self, msg: String) -> None:
         text = msg.data.strip()
-        target = "" if parse_command(text).kind == "stop" else text
+        command = parse_command(text)
+        # Only the object's name goes to the reasoner: an instruction such as
+        # "go to the fridge" makes it claim sightings of things that are not there.
+        target = "" if command.kind == "stop" else command.target or text
         with self._lock:
             self._goal_image = None
             self._set_target(target)
-        outcome = "target set" if target else "target cleared"
+        outcome = f"target set to {target!r}" if target else "target cleared"
         self._publish_decision(target, None, 0.0, None, f"{receipt(text)}: {outcome}")
 
     def _on_supervisor(self, msg: String) -> None:
-        reached = json.loads(msg.data).get("reached")
+        status = json.loads(msg.data)
         with self._lock:
-            if not self._mission.arrived(reached):
-                return
             target = self._mission.target
-            self._set_target("", stand_down=False)
-        self.get_logger().info(f"arrived at {target!r}")
-        self._publish_decision(target, None, 0.0, None, "arrived, mission complete")
+            if self._mission.arrived(status.get("reached")):
+                if self._mission.confirmed:
+                    self._set_target("", stand_down=False)
+                    note = "arrived, mission complete"
+                else:
+                    self._mission.forget()
+                    note = "arrived, but only one frame showed the target; searching"
+            else:
+                note = self._drop_unreachable(status)
+        if note:
+            self._publish_decision(target, None, 0.0, None, note)
+
+    def _drop_unreachable(self, status: dict[str, Any]) -> str:
+        """Give up on our goal if nobody can drive to it; call with the lock held.
+
+        Args:
+            status: The supervisor's report.
+
+        Returns:
+            What was given up on, or an empty string.
+        """
+        goal = tuple(status.get("goal") or ())
+        gave_up = status.get("mode") in ("waiting", "stopped")
+        frontier = self._commitment.goal
+        now = time.monotonic()
+        if gave_up and goal and goal == self._mission.goal:
+            self._mission.give_up(now + self._target_retry_time)
+            note = "could not reach the target; searching elsewhere"
+        # Another frontier costs nothing, so a missing route is enough.
+        elif (
+            frontier is not None
+            and goal == (frontier.x, frontier.y)
+            and (gave_up or "no route" in status.get("reason", ""))
+        ):
+            self._commitment.reject(now)
+            note = "could not reach the frontier; choosing another"
+        else:
+            return ""
+        self._publish_clear()
+        return note
 
     def _set_target(self, target: str, stand_down: bool = True) -> None:
         """Replace the target; call with the lock held.
@@ -328,24 +370,34 @@ class CosmosBridgeNode(Node):
             )
             return
         latency = time.monotonic() - start
-        if not decision.is_goto:
-            note = "target not in view"
+        goal, seen, note = (
+            self._ground(decision, snap)
+            if decision.is_goto
+            else (None, None, "target not in view")
+        )
+        blocked = seen is not None and mission.is_blocked(seen, time.monotonic())
+        if blocked:
+            note = "target in view but unreachable"
+        if blocked or not decision.is_goto:
             goal = None
-            if self._explore:
+            if mission.goal is not None:
+                note = f"{note}; driving to where it was last seen"
+            elif self._explore:
                 goal, explore_note = self._explore_step(jpeg.tobytes(), mission, snap)
                 note = f"{note}; {explore_note}"
             self._publish_decision(target, decision, latency, goal, note)
             return
-        goal, note = self._ground(decision, snap)
         with self._lock:
             if self._mission.number != mission.number:
                 # Cancelled or replaced while the reasoner was answering.
                 return
-            if goal is not None:
+            if seen is not None and not self._mission.sight(seen):
+                goal, note = None, "seen elsewhere once; keeping the current goal"
+            elif goal is not None:
                 self._commitment.release()
                 self._publish_goal(goal, snap.depth.header.stamp)
                 self._mission.goal = (goal.x, goal.y)
-            elif note == WITHIN_STANDOFF:
+            elif note == WITHIN_STANDOFF and self._mission.confirmed:
                 self._set_target("")
                 note = f"{note}; arrived, mission complete"
         self._publish_decision(target, decision, latency, goal, note)
@@ -431,8 +483,15 @@ class CosmosBridgeNode(Node):
         heading = ray_heading(o.x, o.y, r.x, r.y)
         return heading, f"hint at {list(point)}"
 
-    def _ground(self, decision: Decision, snap: Snapshot) -> tuple[Pose2D | None, str]:
-        """Lift the decision's point into a map-frame goal short of the target."""
+    def _ground(
+        self, decision: Decision, snap: Snapshot
+    ) -> tuple[Pose2D | None, tuple[float, float] | None, str]:
+        """Lift the decision's point into the map.
+
+        Returns:
+            The goal short of the target, the target's own position, and a
+            note. Either position is None when there is none.
+        """
         depth = depth_in_metres(
             self._bridge.imgmsg_to_cv2(snap.depth), snap.depth.encoding
         )
@@ -453,7 +512,7 @@ class CosmosBridgeNode(Node):
             self._min_valid,
         )
         if z is None:
-            return None, "no valid depth at the target"
+            return None, None, "no valid depth at the target"
         x, y, z = back_project(u, v, z, k)
 
         point = PointStamped()
@@ -468,7 +527,7 @@ class CosmosBridgeNode(Node):
                 self._map_frame, self._base_frame, stamp, self._tf_timeout
             )
         except tf2_ros.TransformException as exc:
-            return None, f"tf: {exc}"
+            return None, None, f"tf: {exc}"
         target = do_transform_point(point, to_map).point
         r = robot_tf.transform
         robot = Pose2D(
@@ -478,8 +537,8 @@ class CosmosBridgeNode(Node):
         )
         goal = standoff_goal(robot, target.x, target.y, self._standoff)
         if goal is None:
-            return None, WITHIN_STANDOFF
-        return goal, "goal published"
+            return None, (target.x, target.y), WITHIN_STANDOFF
+        return goal, (target.x, target.y), "goal published"
 
     def _publish_goal(self, goal: Pose2D, stamp: StampMsg) -> None:
         msg = PoseStamped()
@@ -517,7 +576,9 @@ class CosmosBridgeNode(Node):
             else None,
             "note": note,
         }
-        self._decision_pub.publish(String(data=json.dumps(report)))
+        data = json.dumps(report)
+        self._decision_pub.publish(String(data=data))
+        self.get_logger().info(data)
 
 
 def main() -> None:

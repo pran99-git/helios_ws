@@ -2,30 +2,94 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+
+Point = tuple[float, float]
 
 
 @dataclass
 class Mission:
     """One target, from being set to being reached, replaced or cancelled.
 
+    The reasoner judges each frame alone and is sometimes wrong, so this is
+    the memory across frames: where the target was seen, and how often.
+
     Attributes:
+        sighting_radius: Sightings within this many metres are the same object.
         target: The named target; empty means no mission.
         number: Grows with every change, so work started for an earlier
             mission can be recognised and dropped.
         goal: Map position last sent for the target itself. Frontier goals
             are not recorded: reaching one does not end the mission.
+        seen: Map position of the target itself, from the latest sighting.
+        sightings: Sightings that agree on that position.
+        rival: A single sighting elsewhere, waiting for a second to agree.
+        blocked: A target position given up on, and the time it may be
+            tried again, seconds.
     """
 
+    sighting_radius: float = 1.5
     target: str = ""
     number: int = 0
-    goal: tuple[float, float] | None = None
+    goal: Point | None = None
+    seen: Point | None = None
+    sightings: int = 0
+    rival: Point | None = None
+    blocked: tuple[Point, float] | None = None
 
     def start(self, target: str) -> None:
         """Replaces the target; an empty one ends the mission."""
         self.target = target
         self.number += 1
-        self.goal = None
+        self.blocked = None
+        self.forget()
+
+    def forget(self) -> None:
+        """Drops what was seen, so the search starts again."""
+        self.goal = self.seen = self.rival = None
+        self.sightings = 0
+
+    @property
+    def confirmed(self) -> bool:
+        """Whether more than one frame agrees on where the target is."""
+        return self.sightings >= 2
+
+    def sight(self, at: Point) -> bool:
+        """Records a sighting of the target.
+
+        Args:
+            at: Map position of the sighted object, metres.
+
+        Returns:
+            Whether to steer for it. One stray sighting does not pull the
+            rover off a confirmed target; a second one that agrees does.
+        """
+        if self._same(self.seen, at):
+            self.sightings += 1
+        elif self._same(self.rival, at):
+            self.sightings = 2
+        elif self.confirmed:
+            self.rival = at
+            return False
+        else:
+            self.sightings = 1
+        self.seen, self.rival = at, None
+        return True
+
+    def give_up(self, until: float) -> None:
+        """Forgets the target's position and refuses it until the given time."""
+        if self.seen is not None:
+            self.blocked = (self.seen, until)
+        self.forget()
+
+    def is_blocked(self, at: Point, now: float) -> bool:
+        """Whether a sighting is at a position recently given up on."""
+        return (
+            self.blocked is not None
+            and now < self.blocked[1]
+            and self._same(self.blocked[0], at)
+        )
 
     def arrived(self, reached: list[float] | None) -> bool:
         """Whether the position the supervisor reports reached is our goal.
@@ -38,3 +102,6 @@ class Mission:
             and self.goal is not None
             and tuple(reached) == self.goal
         )
+
+    def _same(self, a: Point | None, b: Point) -> bool:
+        return a is not None and math.dist(a, b) <= self.sighting_radius
