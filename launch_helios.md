@@ -685,8 +685,15 @@ ros2 run cosmos_bridge send_goal the door      # waits for the bridge to confirm
 ros2 topic echo /cosmos/decision
 ```
 
-Name an **object** ("the fridge"), not a room or a direction: the reasoner can
-only point at something in the picture. The bridge's own terminal also prints
+Two commands need no object and no reasoner:
+
+```bash
+ros2 run cosmos_bridge send_goal explore       # drive to every opening, then stay put (needs the frontier detector below)
+ros2 run cosmos_bridge send_goal go home       # back to where the rover got its first goal
+```
+
+Otherwise name an **object** ("the fridge"), not a room or a direction: the
+reasoner can only point at something in the picture. The bridge's own terminal also prints
 every decision.
 
 **To search an unknown room**, run `slam_toolbox` in mapping mode as terminal
@@ -724,6 +731,7 @@ ros2 launch voice_bridge voice_bridge.launch.py
 | Say | Result |
 |---|---|
 | "go to the red crate", "rover, find the blue bin" | target set |
+| "explore", "go home" | the two commands above |
 | "stop", "cancel" | target cleared, mission cancelled |
 | anything else | logged on `/voice/transcript`, ignored |
 

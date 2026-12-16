@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Literal
 
 Point = tuple[float, float]
+Kind = Literal["goto", "explore", "home"]
 
 
 @dataclass
@@ -17,7 +19,9 @@ class Mission:
 
     Attributes:
         sighting_radius: Sightings within this many metres are the same object.
-        target: The named target; empty means no mission.
+        target: The named target, or what else the rover is doing; empty
+            means no mission.
+        kind: Whether to find the target, only explore, or drive home.
         number: Grows with every change, so work started for an earlier
             mission can be recognised and dropped.
         goal: Map position last sent for the target itself. Frontier goals
@@ -31,6 +35,7 @@ class Mission:
 
     sighting_radius: float = 1.5
     target: str = ""
+    kind: Kind = "goto"
     number: int = 0
     goal: Point | None = None
     seen: Point | None = None
@@ -38,9 +43,10 @@ class Mission:
     rival: Point | None = None
     blocked: tuple[Point, float] | None = None
 
-    def start(self, target: str) -> None:
+    def start(self, target: str, kind: Kind = "goto") -> None:
         """Replaces the target; an empty one ends the mission."""
         self.target = target
+        self.kind = kind
         self.number += 1
         self.blocked = None
         self.forget()
@@ -52,8 +58,8 @@ class Mission:
 
     @property
     def confirmed(self) -> bool:
-        """Whether more than one frame agrees on where the target is."""
-        return self.sightings >= 2
+        """Whether the goal is certain: home, or seen in more than one frame."""
+        return self.kind == "home" or self.sightings >= 2
 
     def sight(self, at: Point) -> bool:
         """Records a sighting of the target.

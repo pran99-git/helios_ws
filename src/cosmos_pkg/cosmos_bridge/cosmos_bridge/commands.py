@@ -45,17 +45,25 @@ _GO = (
 
 _POLITE = ("please", "thanks", "thank you")
 
+# Where the rover was at its first goal. Matched whole, so "go to the home
+# button" stays a target.
+_HOME = re.compile(
+    r"(go|come|head|drive|return)( back)?( to)?( the| your)?"
+    r" (home|start|starting (point|position|place))"
+)
+
 
 @dataclass(frozen=True)
 class Command:
     """What a transcript asks for.
 
     Attributes:
-        kind: "goto" with a target, "stop", or "ignore" for anything else.
+        kind: "goto" with a target, "explore", "home", "stop", or "ignore"
+            for anything else.
         target: The named target for goto, otherwise empty.
     """
 
-    kind: Literal["goto", "stop", "ignore"]
+    kind: Literal["goto", "explore", "home", "stop", "ignore"]
     target: str = ""
 
 
@@ -98,10 +106,13 @@ def parse_command(transcript: str) -> Command:
         address, text = _strip_prefix(text, _ADDRESS)
     if text in _MISHEARD_STOP or _strip_prefix(text, _STOP)[0]:
         return Command("stop")
+    for word in _POLITE:
+        text = text.removesuffix(" " + word)
+    if _strip_prefix(text, ("explore",))[0]:
+        return Command("explore")
+    if _HOME.fullmatch(text):
+        return Command("home")
     verb, target = _strip_prefix(text, _GO)
     if not verb:
         return Command("ignore")
-    for word in _POLITE:
-        if target.endswith(" " + word):
-            target = target[: -len(word)].strip()
     return Command("goto", target) if target else Command("ignore")

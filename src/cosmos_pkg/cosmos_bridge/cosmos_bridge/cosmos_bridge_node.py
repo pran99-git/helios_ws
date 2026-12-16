@@ -2,12 +2,17 @@
 
 A text target arrives on the goal topic, or a photo of the target on the
 goal image topic, which the reasoner first turns into a text target. A stop
-word cancels. Every decision period the node sends the latest camera frame to the reasoner; on goto it lifts the answered point
-through the aligned depth map into the map frame and publishes a goal a
-standoff short of it, facing it. On explore it asks which way to look, and
-sends the rover to the classical frontier that best matches that heading.
+word cancels. Every decision period the node sends the latest camera frame to
+the reasoner; on goto it lifts the answered point through the aligned depth
+map into the map frame and publishes a goal a standoff short of it, facing it.
+On explore it asks which way to look, and sends the rover to the classical
+frontier that best matches that heading.
 The mission ends when the rover reaches a target that more than one frame
 agreed on. Places the supervisor finds no way to are dropped for a while.
+
+"explore" and "go home" are commands, not targets, and need no reasoner: the
+first visits frontiers until none is left, the second returns to where the
+rover stood when it got its first goal.
 
 This node never drives and publishes no transforms. Its goals go to
 rl_supervisor, which hands them to the RL policy or Nav2.
@@ -51,7 +56,7 @@ from cosmos_bridge.grounding import (
     sample_depth,
     standoff_goal,
 )
-from cosmos_bridge.mission import Mission
+from cosmos_bridge.mission import Kind, Mission
 from cosmos_bridge.reasoner_client import ReasonerClient, ReasonerError
 
 WITHIN_STANDOFF = "already within standoff of the target"
@@ -106,6 +111,7 @@ class CosmosBridgeNode(Node):
         p("explore_match_radius", 1.5)
         p("explore_timeout", 60.0)
         p("explore_rejection_time", 120.0)
+        p("explore_finish_delay", 10.0)
 
         def value(name: str) -> Any:
             return self.get_parameter(name).value
@@ -133,8 +139,9 @@ class CosmosBridgeNode(Node):
             value("explore_timeout"),
             value("explore_rejection_time"),
         )
-        self._frontiers: list[Frontier] = []
-        self._exhausted = False
+        self._frontiers: list[Frontier] | None = None  # None until the first list
+        self._exhausted_since: float | None = None
+        self._finish_delay: float = value("explore_finish_delay")
         self._edges: list[float] = []
 
         self._bridge = CvBridge()
@@ -145,6 +152,7 @@ class CosmosBridgeNode(Node):
         self._mission = Mission(value("sighting_radius"))
         self._target_retry_time: float = value("target_retry_time")
         self._goal_image: bytes | None = None
+        self._home: Pose2D | None = None
 
         self._tf_buffer = tf2_ros.Buffer()
         self._tf_listener = tf2_ros.TransformListener(self._tf_buffer, self)
@@ -238,8 +246,15 @@ class CosmosBridgeNode(Node):
         target = "" if command.kind == "stop" else command.target or text
         with self._lock:
             self._goal_image = None
-            self._set_target(target)
-        outcome = f"target set to {target!r}" if target else "target cleared"
+            if command.kind == "home":
+                outcome = self._go_home()
+            elif command.kind == "explore":
+                self._set_target("explore", kind="explore")
+                self._commitment.reset()
+                outcome = "exploring"
+            else:
+                self._set_target(target)
+                outcome = f"target set to {target!r}" if target else "target cleared"
         self._publish_decision(target, None, 0.0, None, f"{receipt(text)}: {outcome}")
 
     def _on_supervisor(self, msg: String) -> None:
@@ -258,6 +273,31 @@ class CosmosBridgeNode(Node):
         if note:
             self._publish_decision(target, None, 0.0, None, note)
 
+    def _robot_pose(self, timeout: Duration) -> Pose2D:
+        """The rover's latest map pose; raises TransformException without one."""
+        tf = self._tf_buffer.lookup_transform(
+            self._map_frame, self._base_frame, Time(), timeout
+        ).transform
+        r = tf.rotation
+        yaw = yaw_from_quaternion(r.x, r.y, r.z, r.w)
+        return Pose2D(tf.translation.x, tf.translation.y, yaw)
+
+    def _go_home(self) -> str:
+        """Start driving home; call with the lock held.
+
+        Returns:
+            What happened. Without a home the current mission is ended, so
+            the rover does not carry on with something else.
+        """
+        home = self._home
+        if home is None:
+            self._set_target("")
+            return "home is unknown until a first goal is given; target cleared"
+        self._set_target("home", kind="home")
+        self._publish_goal(home, self.get_clock().now().to_msg())
+        self._mission.goal = (home.x, home.y)
+        return f"driving home to ({home.x:.2f}, {home.y:.2f})"
+
     def _drop_unreachable(self, status: dict[str, Any]) -> str:
         """Give up on our goal if nobody can drive to it; call with the lock held.
 
@@ -271,6 +311,9 @@ class CosmosBridgeNode(Node):
         gave_up = status.get("mode") in ("waiting", "stopped")
         frontier = self._commitment.goal
         now = time.monotonic()
+        if self._mission.kind == "home":
+            # There is nowhere else to go; the supervisor keeps retrying.
+            return ""
         if gave_up and goal and goal == self._mission.goal:
             self._mission.give_up(now + self._target_retry_time)
             note = "could not reach the target; searching elsewhere"
@@ -287,16 +330,24 @@ class CosmosBridgeNode(Node):
         self._publish_clear()
         return note
 
-    def _set_target(self, target: str, stand_down: bool = True) -> None:
+    def _set_target(
+        self, target: str, stand_down: bool = True, kind: Kind = "goto"
+    ) -> None:
         """Replace the target; call with the lock held.
 
         Args:
             target: The new target; empty ends the mission.
             stand_down: Whether ending the mission also cancels the goal.
+            kind: What to do with the target.
         """
-        self._mission.start(target)
+        if target and self._home is None:
+            try:
+                self._home = self._robot_pose(Duration())
+            except tf2_ros.TransformException:
+                self.get_logger().warn("no map pose yet, so home is not set")
+        self._mission.start(target, kind)
         self._commitment.release()
-        self._exhausted = False
+        self._exhausted_since = None
         self.get_logger().info(f"target: {target!r}" if target else "target cleared")
         if not target and stand_down:
             self._publish_clear()
@@ -347,7 +398,11 @@ class CosmosBridgeNode(Node):
         self._describe_goal_image()
         mission, snap = self._snapshot()
         target = mission.target
-        if not target:
+        if not target or mission.kind == "home":
+            return
+        if mission.kind == "explore":
+            goal, note = self._explore_step(mission)
+            self._publish_decision(target, None, 0.0, goal, note)
             return
         if snap is None:
             self._publish_decision(
@@ -375,6 +430,11 @@ class CosmosBridgeNode(Node):
             if decision.is_goto
             else (None, None, "target not in view")
         )
+        with self._lock:
+            if self._mission.number != mission.number:
+                return
+            # The supervisor may have given up on the target meanwhile.
+            mission = replace(self._mission)
         blocked = seen is not None and mission.is_blocked(seen, time.monotonic())
         if blocked:
             note = "target in view but unreachable"
@@ -383,7 +443,7 @@ class CosmosBridgeNode(Node):
             if mission.goal is not None:
                 note = f"{note}; driving to where it was last seen"
             elif self._explore:
-                goal, explore_note = self._explore_step(jpeg.tobytes(), mission, snap)
+                goal, explore_note = self._explore_step(mission, jpeg.tobytes(), snap)
                 note = f"{note}; {explore_note}"
             self._publish_decision(target, decision, latency, goal, note)
             return
@@ -403,29 +463,31 @@ class CosmosBridgeNode(Node):
         self._publish_decision(target, decision, latency, goal, note)
 
     def _explore_step(
-        self, jpeg: bytes, mission: Mission, snap: Snapshot
+        self, mission: Mission, jpeg: bytes = b"", snap: Snapshot | None = None
     ) -> tuple[Pose2D | None, str]:
         """Drive to a frontier to search from, or keep the one being pursued.
+
+        Without a camera frame the widest frontier is chosen, with no hint.
 
         Returns:
             The goal published, or None when the current one stands or no
             frontier is available, and a note for the report.
         """
         try:
-            robot_tf = self._tf_buffer.lookup_transform(
-                self._map_frame, self._base_frame, Time(), self._tf_timeout
-            )
+            robot = self._robot_pose(self._tf_timeout)
         except tf2_ros.TransformException as exc:
             return None, f"tf: {exc}"
-        rx, ry = robot_tf.transform.translation.x, robot_tf.transform.translation.y
+        rx, ry = robot.x, robot.y
         with self._lock:
+            if self._frontiers is None:
+                return None, "no frontiers received; is frontier_detector running?"
             frontiers = list(self._frontiers)
             if self._commitment.holds(rx, ry, frontiers, time.monotonic()):
                 return None, "pursuing the chosen frontier"
         hint, hint_note = (
             self._hint_heading(jpeg, mission.target, snap)
-            if self._explore_hint
-            else (None, "hint off")
+            if self._explore_hint and snap is not None
+            else (None, "no hint")
         )
         with self._lock:
             candidates = self._commitment.available(frontiers, time.monotonic())
@@ -436,16 +498,24 @@ class CosmosBridgeNode(Node):
             if self._mission.number != mission.number:
                 return None, "target changed"
             if chosen is None:
-                if not self._exhausted:
-                    # Nothing left to explore and the target was never seen:
-                    # stand the rover down once rather than leave a stale goal.
-                    self._exhausted = True
+                now = time.monotonic()
+                if self._exhausted_since is None:
+                    # Nothing left to explore: stand the rover down once
+                    # rather than leave a stale goal.
+                    self._exhausted_since = now
                     self._publish_clear()
+                if mission.kind == "explore":
+                    # The list lags the map, so one empty look is not the end.
+                    if now - self._exhausted_since < self._finish_delay:
+                        return None, f"{how}; waiting for the map to catch up"
+                    skipped = len(frontiers) - len(candidates)
+                    self._set_target("")
+                    return None, f"exploration complete; {skipped} places unreachable"
                 return None, f"{how}, target not found ({hint_note})"
-            self._exhausted = False
+            self._exhausted_since = None
             self._commitment.commit(chosen, time.monotonic())
             goal = Pose2D(chosen.x, chosen.y, chosen.yaw)
-            self._publish_goal(goal, snap.image.header.stamp)
+            self._publish_goal(goal, self.get_clock().now().to_msg())
             self._mission.goal = None
         return goal, f"{how} ({hint_note})"
 

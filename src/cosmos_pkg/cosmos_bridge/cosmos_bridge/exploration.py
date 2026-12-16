@@ -102,6 +102,11 @@ class Commitment:
         """Starts pursuing a frontier."""
         self.goal, self.since = frontier, now
 
+    def reset(self) -> None:
+        """Forgets the current frontier and every rejection."""
+        self.goal = None
+        self.rejected.clear()
+
     def release(self) -> None:
         """Stops pursuing the current frontier."""
         self.goal = None

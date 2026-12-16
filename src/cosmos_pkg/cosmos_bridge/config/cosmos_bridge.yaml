@@ -6,6 +6,8 @@
 # Produces:  /mission/goal_pose  geometry_msgs/PoseStamped, map frame
 #            /cosmos/decision    std_msgs/String, JSON report per decision
 #
+# "explore" and "go home" on goal_text are commands and skip the reasoner.
+#
 # The goal goes to rl_supervisor, never straight to a controller: the
 # supervisor picks the RL policy or Nav2, and nothing drives unless it runs.
 
@@ -56,3 +58,4 @@ cosmos_bridge:
     explore_match_radius: 1.5     # m a frontier may drift between detections and stay the same
     explore_timeout: 60.0     # s before giving up on a frontier and choosing again
     explore_rejection_time: 120.0   # s a frontier given up on is skipped
+    explore_finish_delay: 10.0      # s without a frontier before an "explore" command counts as complete

@@ -92,14 +92,12 @@ class VoiceBridge(Node):
                 return
             self._transcript_pub.publish(String(data=text))
             command = parse_command(text)
-            if command.kind == "stop":
-                self._goal_pub.publish(String(data=""))
-                self.get_logger().info(f"{text!r} -> stop")
-            elif command.kind == "goto":
-                self._goal_pub.publish(String(data=command.target))
-                self.get_logger().info(f"{text!r} -> target {command.target!r}")
-            else:
+            if command.kind == "ignore":
                 self.get_logger().info(f"{text!r} -> not a command, ignored")
+                return
+            # cosmos_bridge reads the words with the same parser.
+            self._goal_pub.publish(String(data=text))
+            self.get_logger().info(f"{text!r} -> {command.kind} {command.target}")
         finally:
             self._busy.release()
 

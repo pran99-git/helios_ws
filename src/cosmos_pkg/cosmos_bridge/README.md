@@ -54,7 +54,7 @@ see the umbrella [README](../README.md).
 
 | Topic | Type | Direction |
 |---|---|---|
-| `/cosmos/goal_text` | `std_msgs/String` | in; empty or a stop word clears the target |
+| `/cosmos/goal_text` | `std_msgs/String` | in; a target, "explore", "go home", or empty / a stop word to clear |
 | `/cosmos/goal_image` | `sensor_msgs/CompressedImage` | in; JPEG or PNG photo of the target, becomes a text target |
 | `/zed/zed_node/rgb/color/rect/image` | `sensor_msgs/Image` | in |
 | `/zed/zed_node/depth/depth_registered` | `sensor_msgs/Image` | in, metres |
@@ -74,7 +74,8 @@ A decision report:
 
 `note` says why no goal came out when one did not: target not in view, no
 valid depth at the point, TF unavailable, already within the standoff, or the
-reasoner failed. While exploring it adds how the frontier was chosen.
+reasoner failed. An "explore" or "go home" mission has no command and no
+point, since the reasoner is not asked. While exploring it adds how the frontier was chosen.
 
 Every report is also logged, so a finished run can be read back from
 `~/.ros/log`.
@@ -83,6 +84,8 @@ Every report is also logged, so a finished run can be read back from
 
 | Event | What happens |
 |---|---|
+| "explore" | Drives to frontiers, widest first, without the reasoner. Ends in place once none is left for `explore_finish_delay`; places with no route are counted in the note |
+| "go home", "go back to start" | Drives to where the rover stood when the bridge got its **first** goal. No reasoner and no sighting needed |
 | Text or photo goal | The target is set, replacing any earlier one. "go to the fridge" becomes "the fridge" |
 | Empty text, or text starting with a stop word ("stop", "please stop", "cancel", "wait") | Target cleared, goal cancelled; an answer still in flight is dropped |
 | Target's goal reached, or target within the standoff, after **two agreeing sightings** | Target cleared; the rover stays put until the next goal |
@@ -97,6 +100,10 @@ Send goals with `send_goal`. It repeats the message until the bridge
 acknowledges it in `/cosmos/decision`, and fails with `NOT CONFIRMED`
 otherwise. `ros2 topic pub --once` can exit after reaching only another
 subscriber, such as a bag recorder.
+
+Home is a map position held in memory: restarting the bridge forgets it, and it
+moves with the map if localization is lost. "Explore" starts with a clean list,
+so places given up on earlier are tried again.
 
 **Name an object, not an instruction or a room.** The verb is stripped because
 it makes the reasoner claim things it cannot see. On 40 frames of a lab with no

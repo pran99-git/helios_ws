@@ -50,3 +50,12 @@ def test_an_unreachable_target_is_ignored_for_a_while() -> None:
     assert mission.is_blocked((5.2, 0.0), 10.0)
     assert not mission.is_blocked((9.0, 0.0), 10.0)
     assert not mission.is_blocked((5.2, 0.0), 121.0)
+
+
+def test_home_needs_no_sighting_to_count_as_reached() -> None:
+    mission = Mission()
+    mission.start("home", "home")
+    mission.goal = (0.1, 0.2)
+    assert mission.confirmed and mission.arrived([0.1, 0.2])
+    mission.start("the door")
+    assert not mission.confirmed
