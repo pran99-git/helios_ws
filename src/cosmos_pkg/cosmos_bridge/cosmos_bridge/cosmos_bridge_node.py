@@ -60,6 +60,7 @@ from cosmos_bridge.mission import Kind, Mission
 from cosmos_bridge.reasoner_client import ReasonerClient, ReasonerError
 
 WITHIN_STANDOFF = "already within standoff of the target"
+NO_DEPTH = "no valid depth at the target"
 
 
 @dataclass
@@ -438,7 +439,9 @@ class CosmosBridgeNode(Node):
         blocked = seen is not None and mission.is_blocked(seen, time.monotonic())
         if blocked:
             note = "target in view but unreachable"
-        if blocked or not decision.is_goto:
+        # Seen but out of depth range (far, or a shiny surface): search toward
+        # it rather than wait for depth that may never come.
+        if blocked or not decision.is_goto or note == NO_DEPTH:
             goal = None
             if mission.goal is not None:
                 note = f"{note}; driving to where it was last seen"
@@ -582,7 +585,7 @@ class CosmosBridgeNode(Node):
             self._min_valid,
         )
         if z is None:
-            return None, None, "no valid depth at the target"
+            return None, None, NO_DEPTH
         x, y, z = back_project(u, v, z, k)
 
         point = PointStamped()

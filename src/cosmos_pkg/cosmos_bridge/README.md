@@ -91,6 +91,7 @@ Every report is also logged, so a finished run can be read back from
 | Target's goal reached, or target within the standoff, after **two agreeing sightings** | Target cleared; the rover stays put until the next goal |
 | Target's goal reached after one sighting only | Treated as a false sighting; the search goes on |
 | Target out of view after a sighting | Keeps driving to where it was last seen |
+| Target in view but no valid depth (too far, or shiny) | Handled like out of view: last sighting if any, else the search goes on |
 | One sighting far from a confirmed target | Ignored until a second one agrees |
 | Nobody can drive to the target | Its position is ignored for `target_retry_time`; the search goes on |
 | No route to a frontier | Another frontier at once |
