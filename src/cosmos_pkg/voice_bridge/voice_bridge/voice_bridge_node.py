@@ -1,9 +1,9 @@
 """Push-to-talk voice commands for cosmos_bridge.
 
 Holding the gamepad's talk button records from the microphone; releasing it
-sends the utterance to voice_server, and the parsed command goes out as a
-text target on the cosmos_bridge goal topic. "Stop" publishes an empty
-target, which makes cosmos_bridge cancel the mission. It is a mission stop,
+sends the utterance to voice_server. A transcript that parses as a command
+goes out unchanged on the cosmos_bridge goal topic, where cosmos_bridge reads
+it with the same parser; "stop" there cancels the mission. It is a mission stop,
 not a safety stop: the gamepad e-stop stays the only emergency stop.
 """
 

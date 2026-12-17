@@ -13,7 +13,7 @@ roboclaw_driver:
     right_port: '/dev/roboclaw_right'
     left_address: 128    # 0x80
     right_address: 128   # 0x80
-    baud: 115200         # must match the rate set in Ion Studio on both controllers
+    baud: 115200         # must match the rate set in Motion Studio on both controllers
     serial_timeout: 0.1  # s, per packet-serial read before the transfer is abandoned
 
     # Verify with a bench test (wheels off the ground) -- this write path's

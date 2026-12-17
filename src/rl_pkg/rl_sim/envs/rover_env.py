@@ -59,7 +59,7 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
 
         [ fused scan / max_range   beams values, 1.0 is open space    ]
         [ route carrots            2 per lookahead, body frame, /L    ]
-        [ remaining route / diag   1 value                            ]
+        [ remaining route / 14 m   1 value                            ]
         [ commanded twist          3 values, normalised               ]
         [ measured twist           3 values, normalised               ]
 

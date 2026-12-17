@@ -1,7 +1,7 @@
 """Core fusion: robot_localization EKF, sole owner of odom -> base_link.
 
-Fuses /wheel/odometry (mecanum wheel odometry) with /zed/zed_node/odom (ZED
-visual-inertial odometry) per config/ekf.yaml, and publishes the fused result
+Fuses /wheel/odometry (mecanum wheel odometry) with /zed/odom_with_cov (ZED
+visual-inertial odometry, republished by custom_covariance) per config/ekf.yaml, and publishes the fused result
 on /odometry/filtered plus the odom -> base_link transform.
 
 Assumes the sensor TOPICS are already being published and that nothing else

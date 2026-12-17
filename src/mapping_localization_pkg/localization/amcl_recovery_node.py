@@ -591,7 +591,7 @@ class AmclRecoveryNode(Node):
         """Rotate in place so the laser sweeps the full circle.
 
         AMCL gates its filter updates on translation OR rotation
-        (`update_min_a`, 0.20 rad here), so spinning does drive updates. It also
+        (`update_min_a`, 0.10 rad here), so spinning does drive updates. It also
         covers the 90 degrees the 270 degree Hokuyo cannot see at rest.
         """
         self._state = State.SURVEYING

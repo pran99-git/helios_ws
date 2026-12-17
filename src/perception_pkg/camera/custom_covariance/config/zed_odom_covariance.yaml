@@ -23,7 +23,7 @@ zed_odom_covariance:
     #                         tell that the body went sideways instead of
     #                         straight. VIO sees the body actually move. This is
     #                         the whole reason the camera is in the filter.
-    #   vyaw   0.05    0.01   ZED. Its odom is visual-INERTIAL -- the SDK fuses
+    #   vyaw   0.5     0.01   ZED. Its odom is visual-INERTIAL -- the SDK fuses
     #                         the IMU internally, and a gyro beats a yaw rate
     #                         differenced from wheel speeds.
     #

@@ -1,4 +1,5 @@
-"""Full Helios sensor bring-up: description + drivers + wheel odometry + EKF.
+"""Full Helios sensor bring-up: description, drivers, wheel odometry,
+custom_covariance, person_obstacles and the EKF.
 
 This is the PERCEPTION layer only: read every sensor, and fuse them into one
 odometry estimate that the mapping/localization layer can consume. It stops at

@@ -4,7 +4,8 @@
 #                                 rtabmap, or amcl over a saved map)
 #            /odometry/filtered   from perception_pkg's EKF
 #            /scan                from the Hokuyo UST-10LX, frame 'laser'
-# Produces:  /cmd_vel_smoothed    into twist_mux, which owns /cmd_vel
+# Produces:  /cmd_vel_smoothed    into autonomy_mux, then collision_monitor and
+#                                  twist_mux, which owns /cmd_vel
 #
 # TF ownership: the EKF owns odom -> base_link, whichever mapper is
 # running owns map -> odom. Nav2 publishes NO transforms.
@@ -250,8 +251,8 @@ bt_navigator:
 
 # ----------------------------------------------------------- velocity smoother ---
 # controller -> /cmd_vel_nav -> smoother -> /cmd_vel_smoothed, remapped in
-# navigation.launch.py. twist_mux (started with the driver) is what forwards
-# it to /cmd_vel, and the joystick outranks it there.
+# navigation.launch.py. autonomy_mux, collision_monitor and twist_mux (all
+# started with the driver) carry it to /cmd_vel; the joystick outranks it.
 velocity_smoother:
   ros__parameters:
     smoothing_frequency: 20.0         # Hz, matches controller_frequency

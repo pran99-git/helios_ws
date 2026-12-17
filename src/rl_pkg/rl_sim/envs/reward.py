@@ -170,8 +170,8 @@ def step_reward(
 ) -> tuple[float, dict[str, float]]:
     """Score one control step.
 
-    Progress is measured as the REDUCTION in straight-line distance to the
-    goal, not distance travelled: a rover circling covers ground without
+    Progress is measured as the REDUCTION in route length left to the goal,
+    not distance travelled: a rover circling covers ground without
     getting anywhere.
 
     The weights are set so that TRYING BEATS STANDING STILL, which is not

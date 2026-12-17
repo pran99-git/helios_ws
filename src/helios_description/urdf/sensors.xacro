@@ -57,8 +57,8 @@
          rpy is zero because the camera is physically flat and forward-facing;
          the mesh's own CAD rotation belongs on the <visual> above, not here,
          where it would corrupt how the EKF rotates ZED velocity into base_link.
-         z of 0.050 sits 11 mm above the top plate (surface at ~0.039); that is
-         the mount standoff, not an error. -->
+         z sits above the top plate (surface at ~0.039) by the mount standoff;
+         that gap is intended, not an error. -->
     <origin xyz="0.106 0.0 0.070" rpy="0 0 0"/>
   </joint>
 

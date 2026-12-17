@@ -113,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
     prev_t: float | None = None
     n_lines = 0
 
-    print("RoboClaw encoder monitor — spin one wheel FORWARD at a time.")
+    print("RoboClaw encoder monitor: spin one wheel FORWARD at a time.")
     print("Every wheel should read POSITIVE (+) when driven forward.")
     print("A negative (-) corner -> set its invert_* flag true in the YAML.")
     print(

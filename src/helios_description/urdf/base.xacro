@@ -8,7 +8,7 @@
 
   <!-- ===================== Parameters ===================== -->
   <!-- Drive geometry. wheel_radius, wheelbase and track are the SAME rover
-       measurements used by wheel_odometry.yaml and teleop.yaml; they are not
+       measurements used by wheel_odometry.yaml and roboclaw.yaml; they are not
        shared automatically, so a re-measurement must update all three files. -->
   <xacro:property name="wheel_radius"   value="0.076"/>   <!-- m, 152 mm wheel diameter / 2 -->
   <xacro:property name="wheel_width"    value="0.045"/>   <!-- m, collision cylinder length; estimated, not measured -->

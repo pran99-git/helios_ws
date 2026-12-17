@@ -1,6 +1,6 @@
 # voice_bridge: push-to-talk voice commands for cosmos_bridge.
 # Consumes:  /joy (talk button), microphone via capture_command
-# Produces:  /cosmos/goal_text (target, or empty to cancel), /voice/transcript
+# Produces:  /cosmos/goal_text (the transcript, if it is a command), /voice/transcript
 voice_bridge:
   ros__parameters:
     talk_button: 0                    # gamepad button held while speaking; 8BitDo X-input A. 4, 5 and 7 are taken by e-stop and teleop
