@@ -27,6 +27,7 @@ roboclaw_driver:
     # the controller's velocity PID regulates, so they MUST match
     # perception_pkg/wheel_odometry/config/wheel_odometry.yaml -- if the two
     # disagree, commanded and reported velocity disagree by the same factor.
+    # test/test_shared_geometry.py fails if they drift apart.
     wheelbase: 0.220          # m, front<->rear wheel center distance
     track_width: 0.330        # m, left<->right wheel center distance
     wheel_radius: 0.076       # 152 mm wheel diameter / 2
