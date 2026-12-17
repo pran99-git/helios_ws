@@ -53,7 +53,11 @@ class VoiceBridge(Node):
         max_bytes = int(float(get("max_seconds")) * BYTES_PER_SECOND)
         self._recorder = Recorder(list(get("capture_command")), max_bytes)
         self._pressed = False
-        self._busy = threading.Lock()
+        # The newest recording waiting for the worker, which handles one at a
+        # time. A newer one replaces it: the last thing said is what counts.
+        self._lock = threading.Lock()
+        self._pending: bytes | None = None
+        self._working = False
 
         self._goal_pub = self.create_publisher(String, str(get("goal_text_topic")), 10)
         self._transcript_pub = self.create_publisher(
@@ -76,30 +80,41 @@ class VoiceBridge(Node):
         if len(pcm) < self._min_bytes:
             self.get_logger().info("too short, ignored")
             return
-        if not self._busy.acquire(blocking=False):
-            self.get_logger().warn("still transcribing the last command, ignored")
-            return
+        with self._lock:
+            if self._pending is not None:
+                self.get_logger().warn("replacing a command not yet transcribed")
+            self._pending = pcm
+            if self._working:
+                return
+            self._working = True
         # Transcription takes most of a second; the joy callback must not
         # wait on it.
-        threading.Thread(target=self._handle, args=(pcm,), daemon=True).start()
+        threading.Thread(target=self._work, daemon=True).start()
+
+    def _work(self) -> None:
+        """Handles waiting recordings until none is left."""
+        while True:
+            with self._lock:
+                pcm, self._pending = self._pending, None
+                if pcm is None:
+                    self._working = False
+                    return
+            self._handle(pcm)
 
     def _handle(self, pcm: bytes) -> None:
         try:
-            try:
-                text = transcribe(self._url, pcm, self._timeout)
-            except SttError as exc:
-                self.get_logger().error(f"speech-to-text failed: {exc}")
-                return
-            self._transcript_pub.publish(String(data=text))
-            command = parse_command(text)
-            if command.kind == "ignore":
-                self.get_logger().info(f"{text!r} -> not a command, ignored")
-                return
-            # cosmos_bridge reads the words with the same parser.
-            self._goal_pub.publish(String(data=text))
-            self.get_logger().info(f"{text!r} -> {command.kind} {command.target}")
-        finally:
-            self._busy.release()
+            text = transcribe(self._url, pcm, self._timeout)
+        except SttError as exc:
+            self.get_logger().error(f"speech-to-text failed: {exc}")
+            return
+        self._transcript_pub.publish(String(data=text))
+        command = parse_command(text)
+        if command.kind == "ignore":
+            self.get_logger().info(f"{text!r} -> not a command, ignored")
+            return
+        # cosmos_bridge reads the words with the same parser.
+        self._goal_pub.publish(String(data=text))
+        self.get_logger().info(f"{text!r} -> {command.kind} {command.target}")
 
     def destroy_node(self) -> None:
         """Ends any capture in progress so the recorder process exits."""

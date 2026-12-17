@@ -14,6 +14,7 @@ from cosmos_bridge.commands import Command, parse_command
         ("Look for the office chair.", Command("goto", "the office chair")),
         ("navigate to the door on the left.", Command("goto", "the door on the left")),
         ("Hey rover, go find Sam's backpack", Command("goto", "sam's backpack")),
+        ("Okay, go to the door.", Command("goto", "the door")),
     ],
 )
 def test_goals_keep_the_speakers_wording(heard: str, expected: Command) -> None:
@@ -33,6 +34,8 @@ def test_goals_keep_the_speakers_wording(heard: str, expected: Command) -> None:
         "please stop",
         "Rover, please stop",
         "wait",
+        "Okay, stop.",
+        "ok stop now",
     ],
 )
 def test_stop_is_matched_generously(heard: str) -> None:

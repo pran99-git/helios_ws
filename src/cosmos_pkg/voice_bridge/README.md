@@ -64,7 +64,8 @@ e-stop stays on the gamepad.
 | `/voice/transcript` | `std_msgs/String` | out; every transcript, commands or not |
 
 Presses shorter than 0.3 s are dropped as accidental, and recording is cut at
-15 s. A press while the last command is still transcribing is ignored.
+15 s. A command spoken while the last is still transcribing waits its turn;
+only the newest waiting one is kept.
 
 ## Build and test
 

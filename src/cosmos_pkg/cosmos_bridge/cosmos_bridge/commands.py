@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 # Leading words that address the rover rather than say anything.
-_ADDRESS = ("hey rover", "ok rover", "okay rover", "rover", "please")
+_ADDRESS = ("hey rover", "ok rover", "okay rover", "rover", "ok", "okay", "please")
 
 _STOP = (
     "stop",
