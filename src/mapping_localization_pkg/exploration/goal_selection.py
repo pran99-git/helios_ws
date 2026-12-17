@@ -136,11 +136,10 @@ class RejectionMemory:
 class AttemptMonitor:
     """Times out an attempt on one frontier that is not closing on it.
 
-    Deliberately separate from the walker's own stall detection, and much
-    slower: the walker watches a single route over seconds, while this watches
+    Deliberately separate from the driver's own stall detection: this watches
     a whole attempt on one frontier, which legitimately includes replanning,
     turning in place and a detour around an obstacle. It is the backstop for
-    the case where the walker has given up and nothing else would notice.
+    the case where the driver has given up and nothing else would notice.
     """
 
     def __init__(self, min_progress: float, window: float) -> None:

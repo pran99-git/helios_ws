@@ -5,12 +5,11 @@ Consumes:  /exploration/frontiers        geometry_msgs/PoseArray, map frame
            /exploration/frontier_edges   std_msgs/Float32MultiArray, metres
            /exploration/enable           std_msgs/Bool, latched
            TF map -> base_link           read only
-Produces:  /vla/route_goal               geometry_msgs/PoseStamped
+Produces:  /mission/goal_pose            geometry_msgs/PoseStamped
            /exploration/selector_status  std_msgs/String
 
-The goal topic is a parameter. Pointed at `/vla/route_goal` the policy drives,
-through the subgoal walker; pointed at `/goal_pose` the classical Nav2 stack
-does, which is how the two are compared on the same exploration run.
+The goal topic is a parameter. `/mission/goal_pose` goes through rl_supervisor,
+which picks the RL policy or Nav2; `/goal_pose` goes to Nav2 directly.
 
 Commits to a frontier and stays with it: re-choosing every cycle would make the
 rover oscillate between two equally good openings and never reach either. The
@@ -59,18 +58,18 @@ class GoalSelectorNode(Node):
         self.declare_parameter("edges_topic", "/exploration/frontier_edges")
         self.declare_parameter("enable_topic", "/exploration/enable")
         self.declare_parameter("status_topic", "/exploration/selector_status")
-        # /vla/route_goal sends the policy through the walker; /goal_pose sends
-        # the classical stack instead, which is how the two are compared.
-        self.declare_parameter("goal_topic", "/vla/route_goal")
+        # /mission/goal_pose goes through rl_supervisor; /goal_pose goes to
+        # Nav2 directly.
+        self.declare_parameter("goal_topic", "/mission/goal_pose")
         self.declare_parameter("start_enabled", True)
         self.declare_parameter("select_period", 1.0)  # s
-        # Looser than the walker's 0.25 m tolerance: arriving anywhere near a
+        # Looser than rl_supervisor's 0.3 m tolerance: arriving anywhere near a
         # frontier maps it, after which it disappears from the list anyway.
         self.declare_parameter("arrival_radius", 0.60)  # m
         # A frontier already within reach is somewhere the rover is standing,
         # not somewhere to drive. Selecting one makes it arrive instantly and
         # re-commit on the next cycle, republishing the goal every cycle and
-        # resetting the walker's route before a plan can land.
+        # resetting the driver's route before a plan can land.
         self.declare_parameter("min_select_range", 0.80)  # m
         # How far the same opening may move between detections and still count
         # as the one committed to. Detection re-derives its representative cell
@@ -225,8 +224,8 @@ class GoalSelectorNode(Node):
     def _release(self, reason: str, *, cancel: bool) -> None:
         """Drop the current commitment, optionally standing the rover down.
 
-        `cancel` publishes the non-finite sentinel the walker and vla_bridge
-        both read as "no goal". Without it the rover would keep driving to a
+        `cancel` publishes the non-finite sentinel rl_supervisor reads as
+        "no goal". Without it the rover would keep driving to a
         frontier this node has stopped tracking.
         """
         self._target = None
@@ -239,8 +238,7 @@ class GoalSelectorNode(Node):
         """Send a frontier as the route goal, or the cancel sentinel.
 
         Only ever called on a CHANGE of target. Republishing the same goal
-        every cycle would reset the walker's own stall detection on every tick
-        and it could never fire.
+        every cycle would restart the driver's planning on every tick.
         """
         msg = PoseStamped()
         msg.header.stamp = self.get_clock().now().to_msg()

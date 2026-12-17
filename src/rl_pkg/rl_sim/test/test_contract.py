@@ -220,7 +220,7 @@ def test_assemble_normalises_the_scan_by_max_range(
 def test_assemble_carrot_bearing_comes_from_the_middle_lookahead(
     contract: ObservationContract,
 ) -> None:
-    """The reward's alignment law and subgoal_walker steer by the same point."""
+    """The bearing the reward aligns to is the middle carrot's."""
     # Route along +y, rover facing +x: every carrot is 90 degrees to port.
     route = [Pose2D(0.0, y, 0.0) for y in np.linspace(0.0, 10.0, 21)]
     result = assemble(

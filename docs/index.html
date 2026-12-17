@@ -518,9 +518,6 @@
 <text x="674" y="246" class="tm tm-ink" text-anchor="start">behavior_server</text>
 <line x1="672" y1="254" x2="840" y2="254" class="sep"/>
 <text x="674" y="270" class="tm tm-ink" text-anchor="start">velocity_smoother</text>
-<line x1="672" y1="278" x2="840" y2="278" class="sep"/>
-<text x="674" y="294" class="tm tm-ink" text-anchor="start">vla_bridge</text>
-<text x="840" y="294" class="ts ts-dim" text-anchor="end">in development</text>
 <text x="674" y="352" class="go" text-anchor="start">See inside</text>
 <path d="M750 344l4 4-4 4" class="chev"/>
 </a>
@@ -604,7 +601,7 @@
 <rect x="44" y="428" width="272" height="92" rx="8" class="b blk"/>
 <text x="58" y="456" class="hd hd-s" text-anchor="start">Navigation</text>
 <text x="302" y="456" class="ts" text-anchor="end">How do I get there?</text>
-<text x="58" y="480" class="ts ts-ink" text-anchor="start">Nav2 with MPPI, plus a learned policy</text>
+<text x="58" y="480" class="ts ts-ink" text-anchor="start">Nav2 with MPPI</text>
 <text x="58" y="504" class="go" text-anchor="start">See inside</text>
 <path d="M134 496l4 4-4 4" class="chev"/>
 </a>
@@ -710,7 +707,7 @@
 <text x="222" y="238" class="tn" text-anchor="start" data-bx="210,158,180,104">TF publishing off</text>
 <text x="175.0" y="203.0" class="lb" text-anchor="middle">USB 3</text>
 <text x="1108" y="115" class="lb" text-anchor="end">depth cloud 10 Hz, RGB 30 Hz</text>
-<text x="1108" y="144" class="ts" text-anchor="end">to the local costmap, RTAB-Map and the VLA</text>
+<text x="1108" y="144" class="ts" text-anchor="end">to the local costmap and RTAB-Map</text>
 <text x="526" y="190" class="tc" text-anchor="start" data-bx="514,168,180,84">custom_covariance</text>
 <text x="526" y="210" class="ts" text-anchor="start" data-bx="514,168,180,84">adds the velocity</text>
 <text x="526" y="226" class="ts" text-anchor="start" data-bx="514,168,180,84">covariance the driver</text>
@@ -846,11 +843,11 @@
     <div class="panel" id="sub-navigation" role="tabpanel" aria-labelledby="tab-navigation" tabindex="0" hidden>
       <div class="panel-head">
         <h3>Navigation: how do I get there?</h3>
-        <p>Nav2 plans a route across the whole map, then a model-predictive controller follows it against a small local map refreshed five times a second. A learned vision-language policy can propose paths too, but it drives through the same controller.</p>
+        <p>Nav2 plans a route across the whole map, then a model-predictive controller follows it against a small local map refreshed five times a second.</p>
       </div>
       <figure class="dgfig">
         <p class="scroll-hint">Scroll sideways to see the whole diagram.</p>
-        <div class="scroller"><svg class="dg " viewBox="0 0 1110 790" role="img" aria-label="Navigation: a goal goes to bt_navigator; the Smac planner plans on the global costmap and the MPPI controller follows the path on the local costmap; commands pass through the velocity smoother to twist_mux. The VLA layer sends its own paths to the same MPPI controller." xmlns="http://www.w3.org/2000/svg"><defs><marker id="dn-d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah ah-d"/></marker><marker id="dn-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah ah-c"/></marker><marker id="dn-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah ah-t"/></marker></defs>
+        <div class="scroller"><svg class="dg " viewBox="0 0 1110 400" role="img" aria-label="Navigation: a goal goes to bt_navigator; the Smac planner plans on the global costmap and the MPPI controller follows the path on the local costmap; commands pass through the velocity smoother to twist_mux." xmlns="http://www.w3.org/2000/svg"><defs><marker id="dn-d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah ah-d"/></marker><marker id="dn-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah ah-c"/></marker><marker id="dn-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah ah-t"/></marker></defs>
 <rect x="210" y="130" width="200" height="90" rx="6" class="b"/>
 <rect x="210" y="266" width="200" height="90" rx="6" class="b"/>
 <rect x="490" y="24" width="200" height="64" rx="6" class="b"/>
@@ -858,10 +855,6 @@
 <rect x="490" y="266" width="200" height="124" rx="6" class="b"/>
 <rect x="790" y="24" width="180" height="64" rx="6" class="b"/>
 <rect x="790" y="290" width="180" height="64" rx="6" class="b"/>
-<rect x="0" y="470" width="1108" height="312" rx="10" class="lane"/>
-<rect x="270" y="548" width="200" height="104" rx="6" class="b dev"/>
-<rect x="270" y="692" width="200" height="80" rx="6" class="b dev"/>
-<rect x="570" y="560" width="200" height="80" rx="6" class="b dev"/>
 <path d="M91 172 L210 172" class="e" marker-end="url(#dn-d)"/>
 <path d="M91 236 L170 236 L170 196 L210 196" class="e" marker-end="url(#dn-d)"/>
 <path d="M170 236 L170 290 L210 290" class="e" marker-end="url(#dn-d)"/>
@@ -875,11 +868,6 @@
 <path d="M690 322 L790 322" class="e e-c" marker-end="url(#dn-c)"/>
 <path d="M880 88 L880 290" class="e e-c" marker-end="url(#dn-c)"/>
 <path d="M970 322 L1108 322" class="e e-c" marker-end="url(#dn-c)"/>
-<path d="M188 584 L270 584" class="e" marker-end="url(#dn-d)"/>
-<path d="M153 640 L270 640" class="e" marker-end="url(#dn-d)"/>
-<path d="M370 652 L370 692" class="e" marker-start="url(#dn-d)" marker-end="url(#dn-d)"/>
-<path d="M470 600 L570 600" class="e" marker-end="url(#dn-d)"/>
-<path d="M670 560 L670 390" class="e" marker-end="url(#dn-d)"/>
 <g><rect x="3.3" y="47" width="133.4" height="18" rx="3" class="pill"/><text x="70" y="60" class="lb" text-anchor="middle">goal pose from RViz</text></g>
 <g><rect x="52.8" y="163" width="34.4" height="18" rx="3" class="pill"/><text x="70" y="176" class="lb" text-anchor="middle">/map</text></g>
 <g><rect x="49.5" y="227" width="41.0" height="18" rx="3" class="pill"/><text x="70" y="240" class="lb" text-anchor="middle">/scan</text></g>
@@ -915,30 +903,11 @@
 <g><rect x="836.4" y="181" width="87.2" height="18" rx="3" class="pill"/><text x="880" y="194" class="lb lb-c" text-anchor="middle">/cmd_vel_nav</text></g>
 <text x="1108" y="315" class="lb lb-c" text-anchor="end">/cmd_vel_smoothed</text>
 <text x="1108" y="344" class="ts" text-anchor="end">to twist_mux</text>
-<text x="16" y="496" class="tt" text-anchor="start">Learned navigation, in development</text>
-<text x="16" y="514" class="ts" text-anchor="start">The policy proposes a path; the same MPPI controller decides whether to drive it.</text>
-<g><rect x="13.5" y="575" width="173.0" height="18" rx="3" class="pill"/><text x="100" y="588" class="lb" text-anchor="middle">goal: text, photo or pose</text></g>
-<g><rect x="49.8" y="631" width="100.4" height="18" rx="3" class="pill"/><text x="100" y="644" class="lb" text-anchor="middle">ZED RGB, 30 Hz</text></g>
-<text x="282" y="570" class="tc" text-anchor="start" data-bx="270,548,200,104">vla_bridge</text>
-<text x="282" y="590" class="ts" text-anchor="start" data-bx="270,548,200,104">6-frame camera window</text>
-<text x="282" y="606" class="ts" text-anchor="start" data-bx="270,548,200,104">asks the policy 5× a second</text>
-<text x="282" y="622" class="ts" text-anchor="start" data-bx="270,548,200,104">goal into the rover&#x27;s frame</text>
-<text x="282" y="714" class="tc" text-anchor="start" data-bx="270,692,200,80">omnivla_server</text>
-<text x="282" y="734" class="ts" text-anchor="start" data-bx="270,692,200,80">OmniVLA-edge, 108 M params</text>
-<text x="282" y="750" class="ts" text-anchor="start" data-bx="270,692,200,80">95 ms per step on the Orin</text>
-<text x="382" y="676" class="lb" text-anchor="start">HTTP: 6 frames out, 8 waypoints back</text>
-<text x="582" y="582" class="tc" text-anchor="start" data-bx="570,560,200,80">path_arbiter</text>
-<text x="582" y="602" class="ts" text-anchor="start" data-bx="570,560,200,80">resends only when the</text>
-<text x="582" y="618" class="ts" text-anchor="start" data-bx="570,560,200,80">path moves 15 cm</text>
-<text x="520.0" y="593.0" class="lb" text-anchor="middle">/vla/plan</text>
-<g><rect x="633.0" y="423" width="74.0" height="18" rx="3" class="pill"/><text x="670" y="436" class="lb" text-anchor="middle">FollowPath</text></g>
 </svg></div>
-        <figcaption>Nav2 on top, the learned policy below. Green arrows are velocity commands on their way to twist_mux.</figcaption>
+        <figcaption>Green arrows are velocity commands on their way to twist_mux.</figcaption>
       </figure>
       <div class="notes">
-        <div><h4>The policy proposes, MPPI disposes</h4><p>The learned policy never publishes a velocity. Its waypoints go to the same MPPI controller Nav2 uses, which re-checks every trajectory against the live costmap 20 times a second.</p></div>
         <div><h4>Built for mecanum wheels</h4><p>MPPI uses an omnidirectional motion model and scores 1000 candidate trajectories, each 2 seconds long, on every cycle. If the path starts more than about 30° off the rover’s heading, a rotation shim turns it in place first.</p></div>
-        <div><h4>The policy runs in its own process</h4><p>OmniVLA pins a PyTorch build that cannot share an interpreter with ROS 2 Jazzy, so it sits behind a small HTTP server. A step takes 95 ms on the Orin; Helios asks five times a second to leave GPU time for the camera. Moving it to a workstation means changing one URL.</p></div>
       </div>
     </div>
 
@@ -1005,7 +974,7 @@
 <text x="1074" y="260" class="prio" text-anchor="end">100</text>
 <text x="806" y="240" class="ts ts-ink" text-anchor="start">joystick</text>
 <text x="1074" y="360" class="prio" text-anchor="end">10</text>
-<text x="806" y="340" class="ts ts-ink" text-anchor="start">Nav2 and the VLA</text>
+<text x="806" y="340" class="ts ts-ink" text-anchor="start">Nav2</text>
 <text x="700.0" y="107.0" class="lb lb-c" text-anchor="middle">/cmd_vel_estop</text>
 <text x="700.0" y="165.0" class="lb" text-anchor="middle">/cmd_vel_lock</text>
 <text x="700.0" y="243.0" class="lb lb-c" text-anchor="middle">/cmd_vel_joy</text>
@@ -1076,7 +1045,7 @@
           <div><dt>Mapping</dt><dd>5 cm 2D grid with loop closure; 3D maps with RTAB-Map</dd></div>
           <div><dt>Localization</dt><dd>AMCL, 500 to 5000 particles, recovers on its own</dd></div>
           <div><dt>Planning and control</dt><dd>Smac 2D planner; MPPI, 1000 trajectories at 20 Hz</dd></div>
-          <div><dt>Learned navigation</dt><dd>OmniVLA-edge, 108 M parameters, 95 ms per step on the Orin (in development)</dd></div>
+          <div><dt>Language goals</dt><dd>Cosmos3-Edge, running on the Orin (in development)</dd></div>
         </dl>
       </div>
     </div>

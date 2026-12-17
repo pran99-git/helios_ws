@@ -172,8 +172,7 @@ def step_reward(
 
     Progress is measured as the REDUCTION in straight-line distance to the
     goal, not distance travelled: a rover circling covers ground without
-    getting anywhere. This mirrors the fix already made in vla_bridge's
-    progress monitor.
+    getting anywhere.
 
     The weights are set so that TRYING BEATS STANDING STILL, which is not
     the same as making collisions maximally expensive. With collision at -20

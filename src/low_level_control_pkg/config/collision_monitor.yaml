@@ -1,6 +1,6 @@
 ### Check on every autonomous velocity command before the wheels.
 #
-# Consumes:  /cmd_vel_mux    autonomy_mux's winner: RL policy, VLA walker or Nav2
+# Consumes:  /cmd_vel_mux    autonomy_mux's winner: RL policy or Nav2
 #            /scan           Hokuyo, sees obstacles at the laser plane
 #            ZED point cloud sees obstacles below and above the laser plane
 #            /people/keep_out  a disk around every detected person (person_obstacles)

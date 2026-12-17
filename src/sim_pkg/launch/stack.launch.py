@@ -1,25 +1,22 @@
 """The rover's own upper layers, run against the simulator on simulated time.
 
 Includes the real launch files unchanged: a mapper, Nav2, and optionally the
-VLA policy, the RL policy and frontier exploration. Start sim.launch.py first.
+RL policy and frontier exploration. Start sim.launch.py first.
 
     layer          argument          real launch file it includes
     -------------  ----------------  --------------------------------------
     mapper         mapper:=...       slam_toolbox | amcl_localization | rtabmap
     navigation     nav:=true         navigation_pkg navigation.launch.py
-    VLA policy     vla:=true         vla_bridge vla_navigation.launch.py
     RL policy      rl:=true          rl_bridge rl_bridge.launch.py
     exploration    explore:=true     mapping_localization_pkg exploration.launch.py
     joystick       joy:=true         low_level_control_pkg joy_teleop.launch.py
 
 Combinations the stack cannot run are refused at launch, not discovered on
-the floor: RL and VLA both drive and must not run together, and exploration
-needs a map that grows. The policies and exploration also need Nav2's
-planner, but that may be running from another instance of this file, so it is
+the floor: exploration needs a map that grows, and drives through Nav2, not
+RL. The policy and exploration also need Nav2's planner, but that may be running from another instance of this file, so it is
 not checked here; they wait for planner_server on their own.
 
   ros2 launch sim_pkg stack.launch.py rviz:=true                  # map + Nav2
-  ros2 launch sim_pkg stack.launch.py vla:=true                   # + VLA
   ros2 launch sim_pkg stack.launch.py rl:=true mapper:=amcl         # known map
   ros2 launch sim_pkg stack.launch.py explore:=true               # Nav2 explores
 
@@ -84,7 +81,7 @@ def _layers(context: LaunchContext) -> list[IncludeLaunchDescription]:
     """
     mapper = LaunchConfiguration("mapper").perform(context)
     map_yaml = LaunchConfiguration("map").perform(context)
-    nav, vla, rl = _flag(context, "nav"), _flag(context, "vla"), _flag(context, "rl")
+    nav, rl = _flag(context, "nav"), _flag(context, "rl")
     explore, joy, rviz = (
         _flag(context, "explore"),
         _flag(context, "joy"),
@@ -93,18 +90,13 @@ def _layers(context: LaunchContext) -> list[IncludeLaunchDescription]:
 
     if mapper not in MAPPERS:
         raise RuntimeError(f"mapper must be one of {MAPPERS}, got '{mapper}'")
-    if vla and rl:
-        raise RuntimeError(
-            "vla:=true and rl:=true both drive the rover; RL outranks the VLA in "
-            "twist_mux and would silently override it. Run one at a time."
-        )
     if explore and mapper not in ("slam_toolbox", "none"):
         raise RuntimeError(
             "explore:=true needs a map that grows: mapper:=slam_toolbox "
             "(or none, if slam_toolbox already runs in another terminal)"
         )
     if explore and rl:
-        raise RuntimeError("exploration drives through Nav2 or the VLA, not RL")
+        raise RuntimeError("exploration drives through Nav2, not RL")
 
     # One RViz: the navigation layout when Nav2 runs, else the mapper's own.
     rviz_mapper = "true" if rviz and not nav else "false"
@@ -144,14 +136,6 @@ def _layers(context: LaunchContext) -> list[IncludeLaunchDescription]:
                 {"rviz": "true" if rviz else "false"},
             )
         )
-    if vla:
-        layers.append(
-            _include(
-                "vla_bridge",
-                "launch/vla_navigation.launch.py",
-                {"walker": LaunchConfiguration("walker").perform(context)},
-            )
-        )
     if rl:
         layers.append(
             _include(
@@ -164,14 +148,13 @@ def _layers(context: LaunchContext) -> list[IncludeLaunchDescription]:
             )
         )
     if explore:
-        # Exploration's own default sends goals to the VLA walker; without the
-        # VLA they go to Nav2's bt_navigator instead.
-        goal_topic = "/vla/route_goal" if vla else "/goal_pose"
+        # Exploration's own default sends goals to rl_supervisor, which this
+        # file does not start, so they go to Nav2's bt_navigator directly.
         layers.append(
             _include(
                 "mapping_localization_pkg",
                 "exploration/launch/exploration.launch.py",
-                {"goal_topic": goal_topic},
+                {"goal_topic": "/goal_pose"},
             )
         )
     if joy:
@@ -207,14 +190,6 @@ def generate_launch_description() -> LaunchDescription:
                 "nav", default_value="true", description="Start Nav2"
             ),
             DeclareLaunchArgument(
-                "vla", default_value="false", description="Start the VLA policy"
-            ),
-            DeclareLaunchArgument(
-                "walker",
-                default_value="true",
-                description="VLA subgoal walker; pose goals then go to /vla/route_goal",
-            ),
-            DeclareLaunchArgument(
                 "rl", default_value="false", description="Start the RL policy"
             ),
             DeclareLaunchArgument(
@@ -228,7 +203,7 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument(
                 "explore",
                 default_value="false",
-                description="Frontier exploration; goals to the VLA if vla:=true, else Nav2",
+                description="Frontier exploration, driven by Nav2",
             ),
             DeclareLaunchArgument(
                 "joy",

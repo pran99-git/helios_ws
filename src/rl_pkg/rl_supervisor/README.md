@@ -100,7 +100,7 @@ colcon build --packages-select rl_supervisor --symlink-install
 ros2 launch rl_supervisor rl_supervisor.launch.py
 ```
 
-It needs Nav2 (terminal 5), `rl_bridge` (terminal 8) and a `map` frame
+It needs Nav2 (terminal 5), `rl_bridge` (terminal 7) and a `map` frame
 (terminal 4). Without `rl_bridge` every goal goes straight to Nav2.
 
 ```bash

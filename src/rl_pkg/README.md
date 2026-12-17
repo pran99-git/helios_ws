@@ -4,7 +4,7 @@ Reinforcement learning for the Helios rover. Train a driving policy in MuJoCo,
 then deploy it behind the same `/cmd_vel` interface everything else on this
 robot already uses.
 
-This is an umbrella directory, like `perception_pkg` and `vla_pkg`. Its ROS
+This is an umbrella directory, like `perception_pkg`. Its ROS
 packages are `rl_bridge`, which runs the policy, and `rl_supervisor`, which
 hands goals to the policy and falls back to Nav2 when it fails.
 
@@ -13,11 +13,11 @@ hands goals to the policy and falls back to Nav2 when it fails.
 MuJoCo 4.0 pulls `numpy 2.5.4`, and the training stack wants `torch` and
 `gymnasium` beside it. None of that belongs in the interpreter that runs ROS 2
 Jazzy nodes, so the simulation and training code lives in its own virtualenv
-outside ROS, exactly as `omnivla_server` does.
+outside ROS.
 
 The policy crosses back as an **ONNX file**, not a live process. A driving
 policy is a small MLP, so `onnxruntime` runs it inside the ROS node in well
-under a millisecond. No HTTP boundary is needed, unlike OmniVLA.
+under a millisecond.
 
 ## Architecture
 
@@ -155,8 +155,7 @@ Two results worth keeping in mind:
 The policy is trained to follow a **planned route**, not to steer at a distant
 goal. That matches how deployed systems are built, from Waymo to warehouse
 AMRs: a planner finds the route over a map, and the learned part handles local
-driving. It is also what this repo already concluded for the VLA, in
-`feat(vla_pkg): walk a global route instead of a distant goal`.
+driving.
 
 The reason is not stylistic. A reactive policy steering at a straight-line
 goal bearing drives into any dead end whose mouth faces the goal, and it
@@ -484,5 +483,3 @@ against a 48 ms control period. The GPU stays free for the ZED.
   `twist_mux`, `/cmd_vel` and the e-stop the policy sits behind
 - [`navigation_pkg`](../navigation_pkg/README.md): the velocity limits and
   footprint this model copies, and the baseline any policy has to beat
-- [`vla_pkg`](../vla_pkg/README.md): the other learned policy on this robot,
-  and the precedent for the venv split

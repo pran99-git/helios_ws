@@ -95,7 +95,7 @@ class RlBridgeNode(Node):
         self.declare_parameter("control_rate", 20.83)  # Hz
         self.declare_parameter("map_frame", "map")
         self.declare_parameter("base_frame", "base_link")
-        self.declare_parameter("goal_tolerance", 0.25)  # m, matches the walker
+        self.declare_parameter("goal_tolerance", 0.25)  # m
         self.declare_parameter("replan_period", 1.0)  # s
         self.declare_parameter("route_deviation", 1.0)  # m before replanning early
         self.declare_parameter("planner_timeout", 5.0)  # s to wait for the server
@@ -313,8 +313,7 @@ class RlBridgeNode(Node):
     # ----------------------------------------------------------- the goals ---
 
     def _on_goal(self, msg: PoseStamped) -> None:
-        # A non-finite position means "stand down", the same sentinel
-        # subgoal_walker_node accepts on its own goal topic.
+        # A non-finite position means "stand down".
         if not (
             math.isfinite(msg.pose.position.x) and math.isfinite(msg.pose.position.y)
         ):

@@ -19,7 +19,7 @@ anything that runs here runs on the rover the same way.
           │ ros_gz_bridge            │ /scan  /zed/zed_node/...    │ /sim/ground_truth/odom
           │                          ▼                             ▼
   ┌───────┴────────────┐     (to the mappers, Nav2,        ┌──────────────┐
-  │ sim_driver_node    │      RL, VLA, exploration)        │ vio_sim_node │
+  │ sim_driver_node    │      RL, exploration)             │ vio_sim_node │
   │ RoboClaw stand-in  │                                   │ ZED VIO      │
   │ delay, ramp, slip  │──► roboclaw/wheel_encoders        └──────┬───────┘
   └───────▲────────────┘            │                             │ /zed/zed_node/odom
@@ -31,8 +31,8 @@ anything that runs here runs on the rover the same way.
                                       └──────► EKF (real) ◄───────┘
                                        owns odom -> base_link, /odometry/filtered
 
-  stack.launch.py  (replaces terminals 3 to 8)
-     mapper + Nav2 + RL | VLA + exploration + joystick, the real launch files
+  stack.launch.py  (replaces terminals 3 to 7)
+     mapper + Nav2 + RL | exploration + joystick, the real launch files
 ```
 
 | Layer | On the rover | In simulation |
@@ -44,7 +44,7 @@ anything that runs here runs on the rover the same way.
 | Both muxes, e-stop, collision monitor | real | real (`roboclaw_driver.launch.py driver:=false`), except sensors may be silent 3 s, not 1 s: under a full stack Gazebo renders the depth camera every ~2 s of sim time |
 | Person detection | ZED object detection + `person_obstacles` | none: the collision monitor runs without its people source |
 | Wheel odometry, covariance, EKF | real | real |
-| Mappers, Nav2, VLA, RL, exploration | real | real |
+| Mappers, Nav2, RL, exploration | real | real |
 
 Every node runs on simulated time (`/clock` from Gazebo). No config file in
 the repo changes; `use_sim_time` is set by the two launch files.
@@ -114,7 +114,7 @@ features chosen to exercise each layer:
 
 | Feature | Where (m) | Tests |
 |---|---|---|
-| 1.0 m doorway, orange frame | x 3, y 0 to 1 | Planning between rooms; a visual landmark for the VLA |
+| 1.0 m doorway, orange frame | x 3, y 0 to 1 | Planning between rooms |
 | Table and chair (thin legs) | (-1.6, 2.8), (-0.6, 2.9) | Thin obstacles the laser can miss |
 | Low box, 0.10 m tall | (1.4, 1.0) | Below the laser plane; only the ZED cloud sees it |
 | Two boxes, 0.70 m gap | x 5.5 | A squeeze the rover just fits |
@@ -163,27 +163,25 @@ ros2 launch sim_pkg stack.launch.py rviz:=true          # T2: slam_toolbox + Nav
 | `map` | `maps/helios_lab.yaml` | a map `.yaml` | AMCL's map |
 | `nav` | `true` | | Nav2 |
 | `rl` | `false` | | RL policy (`policy`, `speed_scale` 0.6) |
-| `vla` | `false` | | OmniVLA server + bridge (`walker` true) |
 | `explore` | `false` | | Frontier exploration (needs `slam_toolbox`) |
 | `joy` | `false` | | Gamepad teleop |
 | `rviz` | `false` | | RViz |
 
-RL and VLA together are refused, as on the rover. To add a layer to a running
-stack, start another instance with `mapper:=none nav:=false`.
+RL and exploration together are refused. To add a layer to a running stack,
+start another instance with `mapper:=none nav:=false`.
 
 | Test | Command |
 |---|---|
 | Nav2 in an unknown room | `stack.launch.py`, then a Nav2 goal in RViz |
 | RL on a known map | `stack.launch.py mapper:=amcl rl:=true` |
 | RL in an unknown room | `stack.launch.py rl:=true` |
-| VLA | `stack.launch.py vla:=true` |
 | Exploration | `stack.launch.py explore:=true` |
 | Spawn elsewhere | `sim.launch.py x:=7.0 y:=-2.0 yaw:=3.14` |
 | No Gazebo window | `sim.launch.py gui:=false` |
 | Test with a person source | `sim.launch.py people:=true`, plus something publishing `/zed/zed_node/obj_det/objects` and `person_obstacles` |
 
-Goals go to the same topics as on the rover (`/goal_pose`, `/rl/goal_pose`,
-`/vla/route_goal`, `/vla/goal_text`). Drive by keyboard through the joystick
+Goals go to the same topics as on the rover (`/goal_pose`, `/rl/goal_pose`).
+Drive by keyboard through the joystick
 input, which outranks every autonomy layer:
 
 ```bash
@@ -217,7 +215,6 @@ ps -eo pid,args | grep -E "gz sim|ros2 launch" | grep -v grep   # expect nothing
 | slam_toolbox + Nav2, goal through the doorway | Reached, 29 s |
 | slam_toolbox + Nav2 + RL, goal through the doorway | Reached, 56 s |
 | AMCL + Nav2 + RL on the exact map | Reached in 32 s, AMCL within 0.14 m of truth throughout |
-| VLA route goal through the doorway | Arrived, then stopped 0.42 m short ("no progress along the route") |
 | Exploration | Runs; frontiers in the room corners stall for 25 s each, and slam_toolbox's map slipped by about 1 m in one run |
 
 ## Limitations
@@ -226,7 +223,7 @@ ps -eo pid,args | grep -E "gz sim|ros2 launch" | grep -v grep   # expect nothing
 |---|---|
 | No roller physics | Slip is a fixed yaw gain; strafing is perfect |
 | Kinematic base | The rover does not tip, bounce or wheelspin |
-| Synthetic images | The VLA sees flat-shaded Gazebo rendering, not a real room |
+| Synthetic images | Cameras see flat-shaded Gazebo rendering, not a real room |
 | VIO is true twist + white noise | No tracking loss, no feature-poor drift |
 | Depth cloud slows under load | With Gazebo at full CPU the cloud drops to about 5 Hz; RL then flickers to "depth stale" (laser only) |
 | One world | Add more under `worlds/` and pass `world:=` |

@@ -51,8 +51,8 @@ MIN_RANGE: float = 0.06
 #: Arc lengths ahead of the rover's projection at which the route is sampled,
 #: metres. Three rather than one so the policy can see the route's CURVATURE
 #: and start turning before a corner, not just its immediate direction. The
-#: 1.5 m middle value is `routes.DEFAULT_LOOKAHEAD`, the carrot distance the
-#: VLA's subgoal walker steers by, so both read the route the same way.
+#: 1.5 m middle value is `routes.DEFAULT_LOOKAHEAD`, the carrot distance
+#: the training reward aligns to.
 LOOKAHEADS: tuple[float, ...] = (0.5, 1.5, 3.0)
 
 #: Channel offsets for the shipped layout. Named rather than written as
@@ -198,8 +198,7 @@ def assemble(
 
     carrots: list[float] = []
     bearing = 0.0
-    # The middle lookahead is the one subgoal_walker steers by, so the
-    # reward's alignment law reads the same point.
+    # The middle lookahead is the point the reward's alignment law reads.
     middle = contract.lookaheads[len(contract.lookaheads) // 2]
     for lookahead in contract.lookaheads:
         point = point_at_arc(route, arc + lookahead)

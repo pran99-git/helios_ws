@@ -39,11 +39,10 @@ the bottom are reference material that assumes you have read this.*
 | Localize in a map it already has | Yes (AMCL), and it re-localizes itself |
 | Drive itself to a goal | Yes (Nav2), driving style still being tuned |
 | Emergency stop | Yes, latching, from a gamepad button |
-| Drive to a goal given as a sentence or photo | Policy runs, not yet validated on a drive |
+| Drive to a target given as words, speech or a photo | Runs (Cosmos3-Edge), in testing |
 
 So: Helios can be driven around, will produce a map, can work out where it is
-inside a map it made earlier, and will drive itself to a goal. The VLA layer
-runs at rate but has not yet completed a goal under its own direction.
+inside a map it made earlier, and will drive itself to a goal.
 
 ---
 
@@ -152,8 +151,6 @@ moving feeds straight back into the sensors.
                                                                   Nav2 planner
  goal pose (RViz) ─────────────────────────────────────────────►  + controller
                                                                   (Smac + MPPI)
- goal sentence/photo ─► vla_bridge ◄─HTTP─► omnivla_server              │
-   + ZED RGB                 └───── FollowPath ────────────────►        │
                                                                         ▼
                            /cmd_vel_smoothed (10), _rl (30) ──► autonomy_mux
                                                                         │ /cmd_vel_mux
@@ -177,7 +174,7 @@ Reading it layer by layer:
 | **Sense** | RoboClaw encoder reads, the ZED 2i (depth, RGB, visual-inertial odometry), the Hokuyo laser | `low_level_control_pkg`, `perception_pkg` |
 | **Estimate: motion** | Wheel odometry and ZED odometry fused by an EKF into one smooth `odom → base_link` | `wheel_odometry`, `custom_covariance`, `sensor_fusion` |
 | **Estimate: place** | Build a map (slam_toolbox in 2D, RTAB-Map in 3D) **or** localize in a saved one (AMCL). Each publishes `map → odom` | `mapping_localization_pkg` |
-| **Decide** | Nav2 plans a route on the map and an MPPI controller follows it, dodging what the laser and camera see. Optionally, the OmniVLA policy turns a sentence or photo into a short path and hands it to the same controller. Cosmos3-Edge can name where to go from a sentence, a spoken command or a photo, and `rl_supervisor` sends that goal to the RL policy, or to Nav2 when the policy fails | `navigation_pkg`, `vla_pkg`, `rl_pkg`, `cosmos_pkg` |
+| **Decide** | Nav2 plans a route on the map and an MPPI controller follows it, dodging what the laser and camera see. Cosmos3-Edge can name where to go from a sentence, a spoken command or a photo, and `rl_supervisor` sends that goal to the RL policy, or to Nav2 when the policy fails | `navigation_pkg`, `rl_pkg`, `cosmos_pkg` |
 | **Act** | `twist_mux` picks one velocity command by priority; the RoboClaw driver turns it into wheel speeds | `low_level_control_pkg` |
 
 Four ideas make the rest of the repo readable:
@@ -215,8 +212,7 @@ any standard ROS navigation tool will work with this robot unmodified.
 Because of rule 3, the wheel odometry node and the ZED wrapper both run with
 their TF publishing **turned off**. They still publish their measurements as
 topics, which the EKF consumes. They just are not allowed to state where the
-robot is. Nav2 and the VLA layer publish no transforms either: they only read
-the tree.
+robot is. Nav2 publishes no transforms either: it only reads the tree.
 
 **4. There is exactly one way into the motors.** The RoboClaw driver listens to
 `/cmd_vel` and nothing else, and only `twist_mux` publishes it. Everything that wants the rover to move publishes on
@@ -229,7 +225,7 @@ talking:
 | E-stop lock | `/cmd_vel_lock` | 200 | While engaged, blocks everything below it |
 | Joystick | `/cmd_vel_joy` | 100 | Holding the deadman overrides autonomy |
 | RL policy | `/cmd_vel_rl` | 30 | Above Nav2, which is its fallback |
-| Nav2 (and the VLA, through Nav2) | `/cmd_vel_smoothed` | 10 | Autonomy, whenever no human is driving |
+| Nav2 | `/cmd_vel_smoothed` | 10 | Autonomy, whenever no human is driving |
 
 Autonomous commands pass the **collision monitor** first. It slows any that
 would bring the footprint within 1.2 s of an obstacle seen by the laser or the
@@ -270,11 +266,6 @@ helios_ws/
 │   │   └── localization/            AMCL in an already-built map
 │   ├── navigation_pkg/            Nav2: goal in, /cmd_vel out. Config and
 │   │                              launch only; every node is upstream nav2.
-│   ├── vla_pkg/                   Learned navigation  ← a folder, NOT a package
-│   │   ├── omnivla/                 OmniVLA policy  (upstream submodule)
-│   │   ├── omnivla_server/          ours: the policy behind an HTTP boundary,
-│   │   │                            outside ROS in its own virtualenv
-│   │   └── vla_bridge/              ours: the ROS adapter, goal in -> Path out
 │   ├── rl_pkg/                    RL controller  ← a folder, NOT a package
 │   │   ├── rl_sim/                  training simulator and exported policies
 │   │   ├── rl_bridge/               the ROS node that drives with the policy
@@ -287,8 +278,8 @@ helios_ws/
 │   │   └── voice_bridge/            ours: push-to-talk, microphone in -> text target out
 │   └── sim_pkg/                   Gazebo simulation of the rover, for testing
 │                                  the whole stack without the hardware
-├── models/                        Policy checkpoints, gitignored (415 MB+)
-├── datasets/                      Converted training data, gitignored
+├── models/                        Model weights, gitignored
+├── datasets/                      Recorded runs, gitignored
 ├── .venvs/                        Python virtualenvs, gitignored
 ├── build/  install/  log/         Generated by the build, not in git
 └── README.md                      This file
@@ -296,20 +287,19 @@ helios_ws/
 
 Two things to know about this layout:
 
-**`perception_pkg`, `vla_pkg`, `rl_pkg` and `cosmos_pkg` are plain directories, not ROS
+**`perception_pkg`, `rl_pkg` and `cosmos_pkg` are plain directories, not ROS
 packages.** They group related packages. The real package names, the ones you
 pass to `ros2 launch` and `colcon build --packages-select`, are
 `sensor_fusion`, `wheel_odometry`, `custom_covariance`, `person_obstacles`,
-`zed_custom_tuning`, `custom_config`, `vla_bridge`, `rl_bridge`, `rl_supervisor`,
+`zed_custom_tuning`, `custom_config`, `rl_bridge`, `rl_supervisor`,
 `cosmos_bridge` and `voice_bridge`. Every other top-level folder under `src/` *is* a package.
 
-`omnivla_server` and `voice_server` are the odd ones out: our code, but not ROS
-packages, and colcon never builds them. Each runs in its own virtualenv, so
-OmniVLA's pinned torch and faster-whisper never share an interpreter with
-ROS 2 Jazzy.
+`voice_server` is the odd one out: our code, but not a ROS package, and colcon
+never builds it. It runs in its own virtualenv, so faster-whisper never shares
+an interpreter with ROS 2 Jazzy.
 
 **The three vendor folders are git submodules** pulled from Stereolabs, Hokuyo
-and the OmniVLA authors. Do not edit them: changes there are not tracked by
+and NVIDIA. Do not edit them: changes there are not tracked by
 this repo and will be lost.
 Clone with `git clone --recurse-submodules`, or run `git submodule update
 --init --recursive` if you already cloned.
@@ -374,7 +364,6 @@ ros2 launch sensor_fusion bringup.launch.py                   # 2. sensors + EKF
 ros2 launch low_level_control_pkg joy_teleop.launch.py        # 3. joystick
 ros2 launch mapping_localization_pkg slam_toolbox.launch.py   # 4. a mapper
 ros2 launch navigation_pkg navigation.launch.py               # 5. autonomy (optional)
-ros2 launch vla_bridge vla_navigation.launch.py               # 6. VLA policy (optional)
 ```
 
 **Hold the right shoulder button (R) to drive.** Release it and the rover

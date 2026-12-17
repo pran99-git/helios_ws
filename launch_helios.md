@@ -24,11 +24,10 @@ ros2 launch mapping_localization_pkg slam_toolbox.launch.py   # 4. a mapper
 ros2 launch navigation_pkg navigation.launch.py               # 5. autonomy
 ```
 
-Four optional terminals sit on top of that: **6** runs the VLA policy instead
-of the global planner, **7** explores an unknown space with no goals from you,
-**8** drives with the RL policy instead of Nav2's controller, with an optional
-supervisor that falls back to Nav2, and **9** has Cosmos3-Edge turn a named
-target into a goal for that supervisor.
+Three optional terminals sit on top of that: **6** explores an unknown space
+with no goals from you, **7** drives with the RL policy instead of Nav2's
+controller, with an optional supervisor that falls back to Nav2, and **8** has
+Cosmos3-Edge turn a named target into a goal for that supervisor.
 
 Hold the **right shoulder button (R)** on the gamepad to drive. Everything below is the
 detail: what to check first, what each terminal actually starts, and what to do
@@ -54,7 +53,6 @@ ros2 launch sim_pkg stack.launch.py rviz:=true       # 4+5. slam_toolbox + Nav2
 |---|---|
 | RL on a known map | `stack.launch.py mapper:=amcl rl:=true` |
 | RL in an unknown room | `stack.launch.py rl:=true` |
-| VLA | `stack.launch.py vla:=true` |
 | Exploration | `stack.launch.py explore:=true` |
 | Gamepad | add `joy:=true` |
 
@@ -118,9 +116,8 @@ One-time setup, each owned by a package README:
 | udev rule pinning the RoboClaw ports | [`low_level_control_pkg`](src/low_level_control_pkg/README.md) |
 | Gamepad paired, axis mapping confirmed | [`low_level_control_pkg`](src/low_level_control_pkg/README.md) |
 | `sudo apt install ros-jazzy-twist-mux` | started with the driver; without it nothing publishes `/cmd_vel` |
-| VLA virtualenv and checkpoint (only for terminal 6) | [`vla_pkg`](src/vla_pkg/README.md) |
-| `pip install --user --break-system-packages onnxruntime` and an exported policy (only for terminal 8) | [`rl_bridge`](src/rl_pkg/rl_bridge/README.md) |
-| Cosmos3-Edge weights and the vLLM image (only for terminal 9) | [`cosmos_server`](src/cosmos_pkg/cosmos_server/README.md) |
+| `pip install --user --break-system-packages onnxruntime` and an exported policy (only for terminal 7) | [`rl_bridge`](src/rl_pkg/rl_bridge/README.md) |
+| Cosmos3-Edge weights and the vLLM image (only for terminal 8) | [`cosmos_server`](src/cosmos_pkg/cosmos_server/README.md) |
 
 Then build:
 
@@ -170,8 +167,8 @@ Autonomy passes the collision monitor. The joystick and the e-stop join after
 it, so the joystick outranks autonomy and the e-stop outranks both:
 
 ```
-RL, VLA, Nav2 ──► autonomy_mux ──► collision_monitor ──► twist_mux ──► /cmd_vel ──► driver
-                                     ▲ /scan, ZED, people    ▲ joystick, e-stop
+RL, Nav2 ──► autonomy_mux ──► collision_monitor ──► twist_mux ──► /cmd_vel ──► driver
+                                ▲ /scan, ZED, people    ▲ joystick, e-stop
 ```
 
 | Input | Priority |
@@ -179,9 +176,8 @@ RL, VLA, Nav2 ──► autonomy_mux ──► collision_monitor ──► twist
 | `/cmd_vel_estop` zeros, from `estop_node` | 250 |
 | `/cmd_vel_lock` latched lock, from `estop_node` | lock at 200 |
 | `/cmd_vel_joy` teleop | 100 |
-| `/cmd_vel_rl` the RL policy, terminal 8 | 30 |
-| `/cmd_vel_walker` the VLA walker turning in place | 20 |
-| `/cmd_vel_smoothed` Nav2 and the VLA | 10 |
+| `/cmd_vel_rl` the RL policy, terminal 7 | 30 |
+| `/cmd_vel_smoothed` Nav2 | 10 |
 
 The RL policy sits above Nav2 on purpose: it is the primary controller there,
 and when `rl_bridge` stops publishing the 0.5 s timeout hands the rover back to
@@ -439,100 +435,25 @@ ros2 topic hz /cmd_vel                   # only while a goal is active
 
 ---
 
-## Terminal 6: VLA navigation (optional)
-
-Drive to a goal given as a **sentence**, a **photo**, or a **2D pose**, using a
-learned policy instead of the global planner.
-
-**Needs terminal 5 already running.** This bypasses Nav2's planner but still
-hands its paths to `controller_server`, so MPPI and the costmaps are what keep
-the rover off obstacles. Without them the policy drives blind.
-
-One-time setup (virtualenv, 415 MB checkpoint, submodule) is in
-[`src/vla_pkg/README.md`](src/vla_pkg/README.md).
-
-```bash
-ros2 launch vla_bridge vla_navigation.launch.py
-```
-
-Starts three processes: the policy server (outside ROS, in its own
-virtualenv), `vla_bridge_node`, and `path_arbiter_node`. Add `walker:=true` for
-a fourth, `subgoal_walker_node`, which is what you want for anything further
-than about a metre.
-
-Then give it a goal, exactly one kind at a time:
-
-```bash
-# language
-ros2 topic pub --once /vla/goal_text std_msgs/msg/String "{data: 'the blue chair'}"
-
-# clear it
-ros2 topic pub --once /vla/goal_text std_msgs/msg/String "{data: ''}"
-```
-
-For a pose goal, point RViz's **2D Goal Pose** tool at `/vla/goal_pose`, or at
-`/vla/route_goal` with `walker:=true`.
-
-| Argument | Default | Effect |
-|---|---|---|
-| `start_server` | `true` | `false` to use an already-running policy server |
-| `endpoint` | `http://127.0.0.1:8777/act` | A workstation IP also works |
-| `walker` | `false` | `true` routes goals through the planner; they then go to `/vla/route_goal` |
-| `params_file` | the package's `vla_bridge.yaml` | Alternative parameter set |
-| `workspace` | `~/helios_ws` | Where `.venvs/` and `src/vla_pkg/` live |
-
-**Use `walker:=true` for any goal past about a metre.** The policy predicts
-roughly 1 m per chunk and holds no map, so a distant goal makes it drive at the
-bearing until an obstacle stops it. With the walker, `planner_server` chooses
-the route and the policy only ever sees the short-goal case it handles well.
-The walker also turns the rover before handing over, which nothing else can do:
-the policy only proposes forward motion, and `RotationShimController` aligns to
-the chunk, which always reads as straight ahead.
-
-> **Do not use the Nav2 Goal tool while this is running.** Both would command
-> the same controller. That is why the pose goal here is `/vla/goal_pose` and
-> not `/goal_pose`, which `bt_navigator` owns.
->
-> **Leave terminal 3 running**, same as for terminal 5. The joystick outranks
-> the policy, so holding the deadman is how you take a VLA run away from it.
-
-**Run the ZED with depth off in this mode.** The policy needs RGB only, and
-NEURAL_LIGHT depth is the documented cause of the EKF starvation described in
-the rtabmap README. Pair this with AMCL rather than RTAB-Map.
-
-The policy is **un-adapted to this rover**: it has never seen this camera
-height or field of view, it will not strafe, and it knows nothing about the
-0.40 m/s cap. Treat its first outings as experiments.
-
-```bash
-curl -s localhost:8777/health            # {"ready":true,...}
-ros2 topic hz   /vla/plan                # ~5 Hz once a goal is set
-ros2 topic echo /vla/status --once       # ok modality=7 policy=95ms warm=True
-ros2 topic echo /vla/arbiter_status --once
-```
-
-First time out, put a Path display on `/vla/plan` in RViz **with the motors
-unplugged** and check the trajectory points where the camera is looking.
-
----
-
-## Terminal 7: autonomous exploration (optional)
+## Terminal 6: autonomous exploration (optional)
 
 Map an **unknown** space with no goals from you at all. Frontier detection
 finds the boundaries between mapped and unmapped space; a goal selector picks
 one at a time and drives to it.
 
-**Needs terminal 6 with `walker:=true`, and terminal 4 must be `slam_toolbox`
-in mapping mode.** Not AMCL: exploration needs a map that grows. With a fixed
+**Needs terminal 5 and `rl_supervisor` (terminal 7), and terminal 4 must be
+`slam_toolbox` in mapping mode.** The supervisor works without the RL policy
+running: it then drives with Nav2. Not AMCL: exploration needs a map that grows. With a fixed
 map there is no unknown space to find, and the selector will say so.
 
 ```bash
+ros2 launch rl_supervisor rl_supervisor.launch.py              # routes the goals
 ros2 launch mapping_localization_pkg exploration.launch.py
 ```
 
 | Argument | Default | Effect |
 |---|---|---|
-| `goal_topic` | `/vla/route_goal` | `/goal_pose` drives with Nav2 instead of the policy |
+| `goal_topic` | `/mission/goal_pose` | `/goal_pose` drives with Nav2 alone, no supervisor needed |
 | `start_enabled` | `true` | `false` waits for `/exploration/enable` |
 | `params_file` | the package's `exploration.yaml` | Alternative parameter set |
 
@@ -548,16 +469,16 @@ Watch it decide:
 ```bash
 ros2 topic echo /exploration/frontier_status   # "9 frontiers, largest 21.40 m"
 ros2 topic echo /exploration/selector_status   # "driving to (7.63, 8.87), 6.03 m"
-ros2 topic echo /vla/walker_status             # "turning to face the carrot"
+ros2 topic echo /supervisor/status             # who is driving, and why
 ```
 
 In RViz add a **MarkerArray** on `/exploration/frontier_markers`. Each arrow is
 a frontier pointing the way it faces; longer and greener means wider.
 
 > **Launch order matters here.** The selector publishes a goal only when its
-> choice changes, so starting it before the walker means the first goal is
+> choice changes, so starting it before the supervisor means the first goal is
 > missed. It self-heals after one `attempt_window` (25 s), at the cost of a
-> spurious rejection, but starting terminal 6 first avoids it.
+> spurious rejection, but starting the supervisor first avoids it.
 
 **Stop it the same way you stop anything else:** the joystick deadman outranks
 every autonomous input, and the e-stop outranks that.
@@ -567,14 +488,13 @@ The detail of how frontiers are found and ranked is in
 
 ---
 
-## Terminal 8: RL policy navigation (optional)
+## Terminal 7: RL policy navigation (optional)
 
 Drive to a 2D pose with the policy trained in MuJoCo, instead of Nav2's
 controller.
 
-**Needs terminal 5 running, for `planner_server` alone.** Unlike terminal 6,
-this does not hand paths to `controller_server`: the policy steers the rover
-itself on `/cmd_vel_rl` at priority 30, above Nav2. Nav2 is the fallback
+**Needs terminal 5 running, for `planner_server` alone.** This does
+not hand paths to `controller_server`: the policy steers the rover itself on `/cmd_vel_rl` at priority 30, above Nav2. Nav2 is the fallback
 underneath, which the 0.5 s `twist_mux` timeout selects on its own if this node
 stops. Pair it with AMCL (terminal 4), since the policy needs the `map` frame
 and `planner_server` needs a map to plan on.
@@ -656,13 +576,13 @@ ros2 topic echo /supervisor/status   # {"mode": "rl", "reason": "rl driving", ..
 
 Details in [`src/rl_pkg/rl_supervisor/README.md`](src/rl_pkg/rl_supervisor/README.md).
 
-## Terminal 9: Cosmos goal reasoning (optional)
+## Terminal 8: Cosmos goal reasoning (optional)
 
 Name a target in words, by voice or with a photo; Cosmos3-Edge finds it in
 the camera image and the bridge publishes a map goal 0.6 m short of it.
 
 Goals go to `/mission/goal_pose`, so **the rover drives to them only while the
-supervisor from terminal 8 runs**. Without it this is a dry run. It needs
+supervisor from terminal 7 runs**. Without it this is a dry run. It needs
 terminal 2 (ZED RGB and depth) and terminal 4 (`map` frame).
 
 One-time setup:
@@ -826,8 +746,8 @@ you began in should land on itself, not beside itself.
 Reverse order, and Ctrl+C each terminal rather than closing the window.
 
 1. **The highest-numbered terminal first**, so no further `/cmd_vel` is issued
-   while the rest comes down: exploration (7), then the VLA policy (6), then
-   navigation (5).
+   while the rest comes down: Cosmos (8), the RL policy (7),
+   exploration (6), then navigation (5).
 2. **Terminal 4**, especially rtabmap, which writes its database on Ctrl+C.
 3. Terminal 3, the joystick.
 4. Terminal 2, the sensors.
@@ -891,20 +811,16 @@ ros2 launch mapping_localization_pkg amcl_localization.launch.py map:=<path>.yam
 # 5  autonomy (leave 3 running, the joystick outranks it)
 ros2 launch navigation_pkg navigation.launch.py rviz:=true
 
-# 6  VLA policy (needs 5 running; walker:=true for goals past ~1 m)
-ros2 launch vla_bridge vla_navigation.launch.py walker:=true
-ros2 topic pub --once /vla/goal_text std_msgs/msg/String "{data: 'the blue chair'}"
-
-# 7  explore an unknown space (needs 6 with walker:=true, and 4 = slam_toolbox)
+# 6  explore an unknown space (needs 5 and the supervisor from 7, and 4 = slam_toolbox)
 ros2 launch mapping_localization_pkg exploration.launch.py
 ros2 topic pub -t 4 -r 2 /exploration/enable std_msgs/msg/Bool "{data: false}"
 
-# 8  RL policy (needs 5 for planner_server, and 4 = AMCL; does not avoid obstacles)
+# 7  RL policy (needs 5 for planner_server, and 4 = AMCL; does not avoid obstacles)
 ros2 launch rl_bridge rl_bridge.launch.py \
     policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/tracker_v3.onnx speed_scale:=0.6
 ros2 launch rl_supervisor rl_supervisor.launch.py   # optional: goals on /mission/goal_pose, Nav2 fallback
 
-# 9  Cosmos goal reasoning (needs 2 and 4; drives only with the supervisor from 8)
+# 8  Cosmos goal reasoning (needs 2 and 4; drives only with the supervisor from 7)
 (cd ~/helios_ws/src/cosmos_pkg/cosmos_server && docker compose up -d)
 ros2 launch cosmos_bridge cosmos_bridge.launch.py
 ros2 launch mapping_localization_pkg exploration.launch.py selector:=false   # optional: search unknown rooms
@@ -927,7 +843,6 @@ ros2 launch voice_bridge voice_bridge.launch.py                              # o
 - [`perception_pkg`](src/perception_pkg/README.md): sensors and sensor fusion
 - [`mapping_localization_pkg`](src/mapping_localization_pkg/README.md): the three mappers in depth
 - [`navigation_pkg`](src/navigation_pkg/README.md): Nav2, and the mecanum-specific tuning
-- [`vla_pkg`](src/vla_pkg/README.md): the OmniVLA policy, and how it feeds Nav2
 - [`rl_pkg`](src/rl_pkg/README.md): the RL policy, how it is trained, and what
   it measures on the robot
 - [`cosmos_pkg`](src/cosmos_pkg/README.md): Cosmos3-Edge goal reasoning, and what

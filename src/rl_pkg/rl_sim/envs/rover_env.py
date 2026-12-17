@@ -66,8 +66,7 @@ class RoverEnv(gym.Env[np.ndarray, np.ndarray]):
     THE POLICY SEES A ROUTE, NOT A GOAL. A distant goal bearing points through
     walls, and a policy steering by it drives into dead ends with no way to
     learn otherwise, because "this is a dead end" is not in the observation.
-    Carrots along a planned route are what Nav2 will hand the real node, and
-    what `subgoal_walker_node` already feeds the VLA policy.
+    Carrots along a planned route are what Nav2 will hand the real node.
 
     Each carrot is the body-frame offset to the route point that far ahead,
     divided by its own lookahead, so every component stays in -1..1 and a

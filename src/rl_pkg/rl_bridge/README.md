@@ -24,8 +24,7 @@ it, not a layer inside the loop. Nothing in this package hands a path to
                                                         v
                                                   /cmd_vel_rl
                                                    priority 30
-     cmd_vel_rl      (30) ─┐
-     cmd_vel_walker  (20) ─┼─► autonomy_mux ─► collision_monitor ─► /cmd_vel_safe
+     cmd_vel_rl      (30) ─┬─► autonomy_mux ─► collision_monitor ─► /cmd_vel_safe
      cmd_vel_smoothed(10) ─┘   (Nav2 is the fallback)                    │ (10)
      cmd_vel_estop  (250) ─┐                                             ▼
      cmd_vel_joy    (100) ─┴──────────────────────────────────────► twist_mux ─► /cmd_vel ─► roboclaw_driver
@@ -49,8 +48,8 @@ The route geometry the contract samples is shared the same way:
 
 | Module | What | Also used by |
 |---|---|---|
-| `poses.py` | `Pose2D`, frame changes, angle helpers | `rl_sim`, `vla_bridge` |
-| `routes.py` | Route projection, arc sampling, carrot, distance left | `rl_sim`, `vla_bridge` |
+| `poses.py` | `Pose2D`, angle helpers | `rl_sim`, `cosmos_bridge` |
+| `routes.py` | Route projection, arc sampling, carrot, distance left | `rl_sim` |
 
 | Channel | Values | Content | Normalised by |
 |---|---|---|---|
@@ -97,8 +96,7 @@ through the loop's lag, which sustains a limit cycle at about 1.7 Hz.
 | out | `/rl/route` | `nav_msgs/Path` |
 | action | `compute_path_to_pose` | `nav2_msgs/ComputePathToPose` |
 
-A non-finite goal position means "stand down", the same sentinel
-`subgoal_walker_node` accepts.
+A non-finite goal position means "stand down".
 
 ### Parameters worth knowing
 
@@ -273,6 +271,6 @@ drive.
 | Package | Relationship |
 |---|---|
 | `rl_sim` | Trains the policy, and imports `contract.py`, `limits.py`, `poses.py` and `routes.py` from here |
-| `vla_bridge` | Imports `poses.py` and `routes.py` from here for its subgoal walker |
+| `cosmos_bridge` | Imports `poses.py` from here |
 | `navigation_pkg` | `planner_server` for routes, and MPPI as the fallback |
 | `low_level_control_pkg` | `twist_mux` priorities and the e-stop above this node |

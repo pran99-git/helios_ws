@@ -237,7 +237,7 @@ transport stubbed out.
 
 ## Run
 
-Needs the ZED, TF up to `map`, and the server running. See terminal 9 in
+Needs the ZED, TF up to `map`, and the server running. See terminal 8 in
 [`launch_helios.md`](../../../launch_helios.md).
 
 ```bash

@@ -2,7 +2,7 @@
 
 Stands in for the first two terminals of launch_helios.md, the hardware
 driver and the sensor bring-up, and stops at /odometry/filtered exactly as they
-do. Everything above it (a mapper, Nav2, RL, VLA, exploration) runs unchanged;
+do. Everything above it (a mapper, Nav2, RL, exploration) runs unchanged;
 start it with stack.launch.py.
 
 What is simulated and what is the rover's own code:

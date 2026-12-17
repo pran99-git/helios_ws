@@ -2,7 +2,7 @@
 #
 # Consumes:  /map              nav_msgs/OccupancyGrid from slam_toolbox
 #            TF map -> base_link
-# Produces:  /vla/route_goal   the next place to drive to
+# Produces:  /mission/goal_pose  the next place to drive to
 #
 # Neither node publishes a transform. Both read the map in its own frame.
 
@@ -41,31 +41,30 @@ goal_selector:
     enable_topic: "/exploration/enable"
     status_topic: "/exploration/selector_status"
 
-    # /vla/route_goal sends the policy through the subgoal walker.
-    # /goal_pose sends Nav2's bt_navigator instead, which is how the two
-    # pipelines are compared on the same exploration run.
-    goal_topic: "/vla/route_goal"
+    # /mission/goal_pose goes through rl_supervisor: the RL policy, else Nav2.
+    # /goal_pose goes to Nav2's bt_navigator directly.
+    goal_topic: "/mission/goal_pose"
     start_enabled: true         # false waits for /exploration/enable
 
     select_period: 1.0          # s between selection cycles
 
-    # Looser than the walker's 0.25 m goal tolerance: arriving anywhere near a
+    # Looser than rl_supervisor's 0.3 m goal tolerance: arriving anywhere near a
     # frontier maps it, after which it leaves the list on its own.
     arrival_radius: 0.60        # m to count as reached
 
     # A frontier already this close is somewhere the rover is standing, not
     # somewhere to drive. Without the floor it arrives instantly, re-commits
     # next cycle, and republishes the goal at the selection rate, which resets
-    # the walker's route before a plan can land.
+    # the driver's route before a plan can land.
     min_select_range: 0.80      # m, below this a frontier is not selectable
 
     # Detection re-derives each representative cell from scratch, so the same
     # opening moves between updates. Beyond this it is treated as gone.
     match_radius: 1.50          # m of drift still counted as the same frontier
 
-    # The selector's own backstop, far slower than the walker's 8 s stall
-    # window: one attempt legitimately includes replanning, a turn in place
-    # and a detour.
+    # The selector's own backstop, slower than rl_supervisor's 15 s window for
+    # the RL policy: one attempt legitimately includes replanning, a turn in
+    # place and a detour.
     attempt_progress: 0.30      # m of closing distance required
     attempt_window: 25.0        # s allowed without it
 

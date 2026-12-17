@@ -36,8 +36,8 @@ and `teleop.launch.py` together reintroduces the problem, because
 `teleop.launch.py` bundles its own copy of the driver.
 
 ```
-     joystick                         RL policy / VLA / Nav2
-        │         │                          │ /cmd_vel_rl (30), _walker (20), _smoothed (10)
+     joystick                         RL policy / Nav2
+        │         │                          │ /cmd_vel_rl (30), _smoothed (10)
         │         ▼                          ▼
         │    estop_node                 autonomy_mux
         │         │ /cmd_vel_estop (zeros)   │ /cmd_vel_mux
@@ -565,7 +565,7 @@ If any of these does not stop the wheels, do not put the rover on the floor.
 
 Nav2's `collision_monitor` sits between `autonomy_mux` and `twist_mux`,
 configured in `config/collision_monitor.yaml`. It checks every autonomous
-command: the RL policy, the VLA walker and Nav2.
+command, from the RL policy or Nav2.
 
 > **The joystick is not checked.** The operator has to be able to drive the
 > rover out of a tight spot, so under teleop nothing but the operator keeps it

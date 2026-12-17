@@ -128,7 +128,7 @@
 
   <!-- ===================== ZED 2i ===================== -->
   <gazebo reference="zed_left_camera_frame">
-    <!-- RGB + aligned depth, for the VLA policy and RTAB-Map. -->
+    <!-- RGB + aligned depth, for RTAB-Map. -->
     <sensor name="zed_rgbd" type="rgbd_camera">
       <gz_frame_id>zed_left_camera_frame_optical</gz_frame_id>
       <topic>/sim/zed/rgbd</topic>

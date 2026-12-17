@@ -1011,9 +1011,10 @@ and drives nothing itself. It only produces goals.
 /map ──► frontier_detector ──► /exploration/frontiers ──► goal_selector
  (slam_toolbox)                    (PoseArray)                 │
                                                                ▼
-                                                      /vla/route_goal
+                                                     /mission/goal_pose
                                                                │
-                                               subgoal_walker ─┴─► the policy
+                                                               ▼
+                                              rl_supervisor ─► RL policy, else Nav2
 ```
 
 ### Run
@@ -1028,8 +1029,8 @@ ros2 launch sensor_fusion bringup.launch.py
 ros2 launch mapping_localization_pkg slam_toolbox.launch.py
 ros2 launch navigation_pkg navigation.launch.py
 
-# Terminal 5: the driver
-ros2 launch vla_bridge vla_navigation.launch.py walker:=true
+# Terminal 5: routes goals to the RL policy if it runs, else Nav2
+ros2 launch rl_supervisor rl_supervisor.launch.py
 
 # Terminal 6: exploration
 ros2 launch mapping_localization_pkg exploration.launch.py
@@ -1043,7 +1044,7 @@ ros2 topic pub -t 4 -r 2 /exploration/enable std_msgs/Bool "{data: false}"
 
 | Argument | Default | Effect |
 |---|---|---|
-| `goal_topic` | `/vla/route_goal` | `/goal_pose` drives with Nav2; `/mission/goal_pose` goes through `rl_supervisor` |
+| `goal_topic` | `/mission/goal_pose` | Goes through `rl_supervisor`; `/goal_pose` drives with Nav2 alone |
 | `selector` | `true` | `false` runs the detector alone, so `cosmos_bridge` chooses among the frontiers while it searches for a named target |
 | `start_enabled` | `true` | `false` waits for `/exploration/enable` |
 
@@ -1103,9 +1104,8 @@ weights are directly comparable:
 | Turning | -0.25 | One behind the rover costs a turn first, up to 4.6 s |
 | Rejection | -1.50 | Somewhere already tried and failed |
 
-A fifth term, **semantic**, is wired in at weight `0.00`. It is where a phrase
-match from `omnivla_server`'s `/score` will go, and is off until the question
-below is answered.
+A fifth term, **semantic**, sits at weight `0.00`: nothing supplies a score for
+it today.
 
 A commitment ends three ways:
 
@@ -1139,14 +1139,6 @@ them the ragged end of the laser sweep against a wall rather than real
 openings. At the 2.0 s detection period, the larger map costs about 2.5% of one
 core.
 
-### Known limitation
-
-**A frontier the rover has never faced has no view**, so there is nothing to
-hand `/score`. The ZED covers about 110 degrees, and cropping the current frame
-by bearing only works for frontiers already in front of the rover. This is why
-the semantic weight is zero: the geometric terms work today, and the semantic
-one needs this answered first.
-
 ---
 
 ## Related
@@ -1159,5 +1151,5 @@ one needs this answered first.
   which directly affect map quality
 - [`navigation_pkg`](../navigation_pkg/README.md): consumes `/map` and the
   `map -> odom` this layer publishes
-- [`vla_pkg/vla_bridge`](../vla_pkg/vla_bridge/README.md): the subgoal walker
-  that consumes `/vla/route_goal` from `exploration/`
+- [`rl_supervisor`](../rl_pkg/rl_supervisor/README.md): takes the goals
+  `exploration/` sends and picks who drives

@@ -77,5 +77,5 @@ collision monitor. The reasoner only picks where to go.
 Details: [`cosmos_server`](cosmos_server/README.md),
 [`cosmos_bridge`](cosmos_bridge/README.md),
 [`voice_server`](voice_server/README.md),
-[`voice_bridge`](voice_bridge/README.md), and terminal 9 in
+[`voice_bridge`](voice_bridge/README.md), and terminal 8 in
 [`launch_helios.md`](../../launch_helios.md).

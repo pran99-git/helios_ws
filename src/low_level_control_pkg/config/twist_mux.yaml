@@ -1,6 +1,6 @@
 ### Priority multiplexers on the way into the RoboClaw driver.
 #
-#   /cmd_vel_rl, _walker, _smoothed ─► autonomy_mux ─► /cmd_vel_mux
+#   /cmd_vel_rl, _smoothed          ─► autonomy_mux ─► /cmd_vel_mux
 #                                          ─► collision_monitor ─► /cmd_vel_safe
 #   /cmd_vel_estop, _joy, _safe     ─► twist_mux    ─► /cmd_vel ─► driver
 #
@@ -21,16 +21,7 @@ autonomy_mux:
         topic: cmd_vel_rl
         timeout: 0.5      # s of silence before this input is ignored
         priority: 30
-      # The subgoal walker turning the rover on the spot. Above navigation so
-      # the turn wins over velocity_smoother's zeros while it runs. It
-      # publishes nothing while following a route, so the timeout hands
-      # navigation straight back.
-      walker:
-        topic: cmd_vel_walker
-        timeout: 0.5      # s
-        priority: 20
-      # Nav2, and through it the VLA policy, which reaches the motors only
-      # via controller_server.
+      # Nav2, the fallback.
       navigation:
         topic: cmd_vel_smoothed
         timeout: 0.5      # s

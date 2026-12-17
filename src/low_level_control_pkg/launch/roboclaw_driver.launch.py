@@ -8,7 +8,6 @@ Also starts two priority multiplexers and the collision monitor. Autonomy is
 merged first and checked; the joystick and the e-stop join after the check:
 
     /cmd_vel_rl         rl_bridge                 priority  30
-    /cmd_vel_walker     VLA subgoal walker        priority  20
     /cmd_vel_smoothed   Nav2's velocity_smoother  priority  10
                                │
       autonomy_mux ──► /cmd_vel_mux ──► collision_monitor ──► /cmd_vel_safe

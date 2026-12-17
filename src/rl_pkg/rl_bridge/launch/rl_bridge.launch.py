@@ -12,7 +12,7 @@ fused scan the policy was trained on. That needs the camera from step 2, so
 bringing the stack up with camera:=false means launching this with
 depth:=false too, or the policy waits on a scan nothing publishes.
 
-Step 4 is needed for planner_server ALONE. Unlike the VLA stack, this does
+Step 4 is needed for planner_server ALONE. This does
 not hand paths to controller_server: the policy steers the rover itself and
 publishes to /cmd_vel_rl, which sits above navigation in twist_mux. Nav2's
 controller is the fallback underneath, not a layer in the loop.

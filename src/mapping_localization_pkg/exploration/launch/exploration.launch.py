@@ -7,7 +7,7 @@ and no controller of its own. It needs, in this order:
     2. sensor_fusion bringup.launch.py                   (odom -> base_link, /scan)
     3. mapping_localization_pkg slam_toolbox.launch.py   (map -> odom, /map)
     4. navigation_pkg navigation.launch.py               (planner + costmaps)
-    5. vla_bridge vla_navigation.launch.py walker:=true  (the driver)
+    5. rl_supervisor rl_supervisor.launch.py             (routes the goals)
 
 Step 3 must be slam_toolbox in MAPPING mode, not AMCL: exploration needs a map
 that grows. Running amcl_localization.launch.py instead gives a fixed map with
@@ -17,15 +17,14 @@ space is already mapped.
 Two nodes:
 
     frontier_detector   /map -> a ranked list of frontier poses
-    goal_selector       that list -> one /vla/route_goal at a time
+    goal_selector       that list -> one /mission/goal_pose at a time
 
 The selector commits to a frontier and stays with it until it arrives, the
 frontier is mapped away, or an attempt times out. Re-choosing every cycle would
 make the rover oscillate between two equally good openings forever.
 
-Point it at the classical stack instead with goal_topic:=/goal_pose, which runs
-the same exploration with Nav2 driving rather than the policy. Do NOT do that
-while vla_navigation.launch.py is running: both would command the controller.
+rl_supervisor drives with the RL policy if rl_bridge is running and with Nav2
+otherwise. goal_topic:=/goal_pose skips step 5 and drives with Nav2 alone.
 
 Pause and resume a run without restarting anything:
     ros2 topic pub --once /exploration/enable std_msgs/Bool "{data: false}"
@@ -64,11 +63,10 @@ def generate_launch_description() -> LaunchDescription:
         ),
         DeclareLaunchArgument(
             "goal_topic",
-            default_value="/vla/route_goal",
+            default_value="/mission/goal_pose",
             description=(
-                "Where selected goals go. /vla/route_goal drives with the "
-                "policy via the subgoal walker; /goal_pose drives with "
-                "Nav2's bt_navigator instead"
+                "Where selected goals go. /mission/goal_pose goes through "
+                "rl_supervisor; /goal_pose goes to Nav2's bt_navigator directly"
             ),
         ),
         DeclareLaunchArgument(
