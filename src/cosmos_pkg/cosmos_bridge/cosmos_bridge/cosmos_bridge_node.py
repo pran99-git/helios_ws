@@ -364,11 +364,13 @@ class CosmosBridgeNode(Node):
             )
         if image is None or depth is None or info is None:
             return mission, None
-        age = (
-            self.get_clock().now() - Time.from_msg(image.header.stamp)
-        ).nanoseconds * 1e-9
-        if age > self._sensor_timeout:
-            return mission, None
+        # Both must be fresh: the pixel chosen in the image is projected with
+        # the depth image, at the depth image's pose.
+        now = self.get_clock().now()
+        for msg in (image, depth):
+            age = (now - Time.from_msg(msg.header.stamp)).nanoseconds * 1e-9
+            if age > self._sensor_timeout:
+                return mission, None
         return mission, Snapshot(image, depth, info)
 
     def _describe_goal_image(self) -> None:

@@ -39,7 +39,7 @@ cosmos_bridge:
     max_depth: 8.0            # m, farthest depth trusted; stereo error grows with range squared
     min_valid_depth: 10       # valid pixels the window needs before its median is used
 
-    sensor_timeout: 0.5       # s; an older camera frame skips the decision
+    sensor_timeout: 0.5       # s; an older colour or depth frame skips the decision
     tf_timeout: 0.2           # s to wait for TF at the frame's timestamp
 
     # Exploring: while the target is out of view, drive to a frontier from
