@@ -53,7 +53,7 @@ ros2 launch sim_pkg stack.launch.py rviz:=true       # 4+5. slam_toolbox + Nav2
 |---|---|
 | RL on a known map | `stack.launch.py mapper:=amcl rl:=true` |
 | RL in an unknown room | `stack.launch.py rl:=true` |
-| Exploration | `stack.launch.py explore:=true` |
+| Exploration | `stack.launch.py explore:=true` (starts `rl_supervisor` too) |
 | Gamepad | add `joy:=true` |
 
 Goals go to the same topics as on the rover. Ctrl-C both terminals to stop,
@@ -68,7 +68,7 @@ Each layer consumes the one below it. Nothing skips a level.
 ```
   ┌─────────────────────────────────────────────────────────┐
   │  5. NAVIGATION      navigation_pkg                      │
-  │     goal in, /cmd_vel out. Publishes no TF.             │
+  │     goal in, /cmd_vel_smoothed out. Publishes no TF.    │
   └───────────────────────────▲─────────────────────────────┘
                               │  /map  /scan  /odometry/filtered
   ┌───────────────────────────┴─────────────────────────────┐
@@ -85,12 +85,12 @@ Each layer consumes the one below it. Nothing skips a level.
                               │  roboclaw/wheel_encoders
   ┌───────────────────────────┴─────────────────────────────┐
   │  1. HARDWARE        roboclaw_driver.launch.py           │
-  │     the ONLY process allowed to open the serial ports   │
+  │     serial driver, both muxes, collision monitor, e-stop│
   └───────────────────────────▲─────────────────────────────┘
-                              │  /cmd_vel
+                              │  /joy  /cmd_vel_joy
   ┌───────────────────────────┴─────────────────────────────┐
   │  3. TELEOP          joy_teleop.launch.py                │
-  │     start any time; publishes /cmd_vel and nothing else │
+  │     the gamepad; start any time, touches no hardware    │
   └─────────────────────────────────────────────────────────┘
 ```
 
@@ -100,7 +100,7 @@ duplex on a single UART. Two processes on one port interleave and corrupt each
 other's packets. Sent to a motor controller, that is a safety problem, not a
 dropped reading.
 
-Terminal 3 can start whenever, since it only publishes `/cmd_vel`. Terminal 5
+Terminal 3 can start whenever, since it only publishes `/joy` and `/cmd_vel_joy`. Terminal 5
 is the opposite: it needs all four layers below it.
 
 ---
@@ -187,10 +187,9 @@ Nav2 by itself.
 > autonomy stay blocked until you hold **Start** for a second to clear it.
 > `/estop/engaged` reports the state.
 >
-> This needs terminal 3 running, since the trigger is a gamepad button today.
-> `/estop/request` works without it, and is where a GPIO button or an app will
-> plug in later. Your battery cut switch remains the true last resort, at the
-> cost of losing encoder counts and having to re-localise.
+> The L button needs terminal 3 running. Publishing `true` on `/estop/request`
+> engages it without the gamepad. The battery cut switch is the last resort,
+> at the cost of encoder counts and having to re-localise.
 
 > **The joystick has no collision protection.** It bypasses the collision
 > monitor so you can drive the rover out of a tight spot. Under teleop only you
@@ -341,10 +340,9 @@ ros2 launch mapping_localization_pkg rtabmap.launch.py rviz:=true
 | `rviz` | `false` | Opens `rtabmap.rviz` |
 | `rtabmap_viz` | `false` | **Leave off during a real run.** See below. |
 
-> **Do not run `rtabmap_viz:=true` while mapping.** It was measured pushing
-> load average to 6.9-10.6 and RTAB-Map's own frame time from 0.176 s to
-> 0.374 s. Inspect the saved database afterwards with
-> `rtabmap-databaseViewer` instead.
+> **Do not run `rtabmap_viz:=true` while mapping.** It roughly doubles
+> RTAB-Map's frame time on the Orin. Inspect the saved database afterwards
+> with `rtabmap-databaseViewer` instead.
 
 In RViz, watch **MapGraph**: neighbour links draw blue, global loop closures
 draw **red**. Red links appearing when you revisit somewhere is the fastest
@@ -367,7 +365,7 @@ ros2 launch mapping_localization_pkg amcl_localization.launch.py \
 - Or `ros2 service call /reinitialize_global_localization std_srvs/srv/Empty`
   to scatter particles over the whole map.
 
-Then **drive**. AMCL only updates after 0.20 m or 0.20 rad of motion, so a
+Then **drive**. AMCL only updates after 0.10 m or 0.10 rad of motion, so a
 stationary rover never converges. Watch `/particlecloud` tighten as it goes.
 
 Heading is less forgiving than position: the default yaw spread is about
@@ -407,8 +405,8 @@ Only if you want the rover to drive itself. Skip for pure mapping runs.
 ros2 launch navigation_pkg navigation.launch.py rviz:=true
 ```
 
-Starts five Nav2 servers plus a lifecycle manager. Set a goal with the **Nav2
-Goal** tool in RViz.
+Starts five Nav2 servers plus a lifecycle manager. Set a goal with the **2D
+Goal Pose** tool in RViz, which publishes `/goal_pose`.
 
 | Argument | Default | Effect |
 |---|---|---|
@@ -535,18 +533,16 @@ ros2 topic pub --once /rl/goal_pose geometry_msgs/PoseStamped \
 | `blind_yaw_feedback` | `true` | Zeroes the two wz channels, which cuts the policy's yaw oscillation by about a third |
 | `config` | the package's `rl_bridge.yaml` | Alternative parameter set |
 
-> **Do not use the Nav2 Goal tool while this is running.** Both would drive.
+> **Do not send Nav2 goals (2D Goal Pose or Nav2 Goal) while this runs.** Both would drive.
 > That is why the goal here is `/rl/goal_pose` and not `/goal_pose`.
 >
 > **Leave terminal 3 running.** The joystick outranks the policy, so holding
 > the deadman is how you take an RL run away from it.
 
-**The RL policy does not avoid obstacles.** It follows the planner's route;
-for tracker_v1, replacing its entire scan with noise cost nothing measurable, and
-tracker_v3 has not been tested for it. It is also
-running laser-only, while it trained on a scan fused with ZED depth, so it is
-blind below the 0.176 m laser plane. Treat the first outings as experiments,
-start at `speed_scale:=0.6`, and keep a hand on the deadman.
+**The RL policy does not avoid obstacles.** It follows the planner's route,
+and it runs laser-only, so it is blind below the 0.176 m laser plane. The
+collision monitor still checks its commands. Start at `speed_scale:=0.6` and
+keep a hand on the deadman.
 
 ```bash
 ros2 topic echo /rl/status --once   # driving | clearance 1.42 m | carrot +3 deg
@@ -634,7 +630,8 @@ ros2 run cosmos_bridge send_goal_image ~/photos/bin.jpg
 
 **To speak instead of typing**, start the speech-to-text server and the
 push-to-talk node. It needs a USB microphone (the Orin has no built-in one)
-and terminal 1's gamepad. Hold **A** (button 0), speak, release:
+and terminal 3's gamepad. Voice is untested with a real microphone. Hold **A**
+(button 0), speak, release:
 
 ```bash
 # once
@@ -652,7 +649,7 @@ ros2 launch voice_bridge voice_bridge.launch.py
 |---|---|
 | "go to the red crate", "rover, find the blue bin" | target set |
 | "explore", "go home" | the two commands above |
-| "stop", "cancel" | target cleared, mission cancelled |
+| "stop", "okay, stop", "cancel" | target cleared, mission cancelled |
 | anything else | logged on `/voice/transcript`, ignored |
 
 Voice "stop" ends the mission; it is **not** an emergency stop. The e-stop
@@ -784,7 +781,7 @@ pgrep -a -f "ros2 launch|roboclaw_driver_node|zed" || echo "clean"
 | Rover drives off on its own after launch | `amcl_recovery` doing its job | Expected. `ros2 service call /amcl_recovery/abort std_srvs/srv/Trigger`, or launch with `recovery:=false` |
 | Map smears / walls double while turning | `transform_time_offset` too large | It is lag, not extrapolation. Keep it at 0.02 in `ekf.yaml` |
 | `rviz2` over SSH: `qt.qpa.xcb: could not connect to display` | No X display on the SSH session | `ssh -X` (or `-Y`) from the laptop, or run RViz on the Jetson's own monitor. RViz on the Jetson also costs CPU the ZED needs |
-| RTAB-Map cloud full of stray points in mid-air | Export filtering is off | Stereo flying pixels. Enable the radius outlier filter in `~/.ros/rtabmapGUI.ini` before exporting |
+| RTAB-Map cloud full of stray points in mid-air | Stereo flying pixels | Export with `save_rtabmap.sh --cloud-only`, which applies the outlier filter. A cloud exported by hand from the GUI is unfiltered |
 
 ---
 
@@ -811,7 +808,8 @@ ros2 launch mapping_localization_pkg amcl_localization.launch.py map:=<path>.yam
 # 5  autonomy (leave 3 running, the joystick outranks it)
 ros2 launch navigation_pkg navigation.launch.py rviz:=true
 
-# 6  explore an unknown space (needs 5 and the supervisor from 7, and 4 = slam_toolbox)
+# 6  explore an unknown space (needs 5, and 4 = slam_toolbox)
+ros2 launch rl_supervisor rl_supervisor.launch.py
 ros2 launch mapping_localization_pkg exploration.launch.py
 ros2 topic pub -t 4 -r 2 /exploration/enable std_msgs/msg/Bool "{data: false}"
 

@@ -2,7 +2,7 @@
 
 Speech-to-text for the rover's voice commands. A small HTTP server around
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) running Whisper
-`base.en` on the Orin's CPU. Not a ROS package: colcon ignores it, and it runs
+`base.en` on the Orin's CPU. Not a ROS package (`COLCON_IGNORE`), and it runs
 in its own virtualenv so its dependencies never meet the ROS interpreter.
 
 ## Architecture
@@ -16,14 +16,14 @@ in its own virtualenv so its dependencies never meet the ROS interpreter.
   └────────────────────┘  {"text": ...}     └──────────────────────────────┘
 ```
 
-Upstream: `voice_bridge` posts one utterance per button press. Downstream:
-nothing; the server only answers.
+Upstream: [`voice_bridge`](../voice_bridge/README.md) posts one utterance per
+button press. Downstream: nothing; the server only answers.
 
 ## API
 
 | Request | Body | Reply |
 |---|---|---|
-| `POST /transcribe` | raw PCM, signed 16-bit little-endian, 16 kHz, mono, at most 15 s | `{"text", "audio_s", "latency_s"}` |
+| `POST /transcribe` | raw PCM, signed 16-bit little-endian, 16 kHz, mono, at most 15 s | `{"text", "audio_s", "latency_s"}`; 400 if empty, odd-sized or too long |
 | `GET /health` | none | `{"ok": true}` |
 
 ## Choosing the model
@@ -38,9 +38,9 @@ white noise:
 | small.en | 464 MB | 2.26 s | "stop" as "top" only |
 
 `base.en` is the default: tiny makes command errors, and small is three times
-slower for no gain here. Every size hears a lone "stop" as "top", so
-`voice_bridge` treats "top" as stop. "Rover, stop" and "Stop." transcribe
-correctly.
+slower for no gain here. Every size hears a lone "stop" as "top", so the
+command parser treats "top" as stop. "Rover, stop" and "Stop." transcribe
+correctly. None of this has been checked with a real microphone yet.
 
 ## Files
 
@@ -48,15 +48,19 @@ correctly.
 |---|---|
 | `stt_server.py` | The HTTP server and transcription |
 | `requirements.txt` | Pinned faster-whisper |
-| `download_model.sh` | Fetches `base.en` at a pinned revision into `models/whisper/` |
+| `download_model.sh` | Fetches `base.en` at a pinned revision into `models/whisper/base.en` at the workspace root |
 
 ## Setup and run
 
 ```bash
+cd ~/helios_ws/src/cosmos_pkg/voice_server
+
+# once
 python3 -m venv ~/helios_ws/.venvs/voice
 ~/helios_ws/.venvs/voice/bin/pip install -r requirements.txt
-./download_model.sh                                  # needs the hf CLI
+./download_model.sh                                  # 141 MB, needs the hf CLI
 
+# each run
 (unset PYTHONPATH; ~/helios_ws/.venvs/voice/bin/python stt_server.py)
 curl -s localhost:8001/health
 ```

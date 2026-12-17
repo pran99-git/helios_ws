@@ -38,11 +38,11 @@ the bottom are reference material that assumes you have read this.*
 | 3D map from the camera + laser | Yes, quality still being tuned |
 | Localize in a map it already has | Yes (AMCL), and it re-localizes itself |
 | Drive itself to a goal | Yes (Nav2), driving style still being tuned |
+| Slow or stop autonomy near obstacles and people | Yes (collision monitor + ZED person detection) |
 | Emergency stop | Yes, latching, from a gamepad button |
-| Drive to a target given as words, speech or a photo | Runs (Cosmos3-Edge), in testing |
-
-So: Helios can be driven around, will produce a map, can work out where it is
-inside a map it made earlier, and will drive itself to a goal.
+| Drive to a goal with a learned RL policy | Runs on a known map with Nav2 as fallback; does not avoid obstacles itself |
+| Explore an unknown room on its own | Runs; verified in simulation |
+| Drive to a target given as words or a photo | Runs (Cosmos3-Edge), in testing; voice untested with a real microphone |
 
 ---
 
@@ -248,7 +248,8 @@ helios_ws/
 ├── src/
 │   ├── helios_description/        The robot's physical model (URDF): sizes,
 │   │                              where each sensor is bolted on
-│   ├── low_level_control_pkg/     Motors: RoboClaw driver + joystick teleop
+│   ├── low_level_control_pkg/     Motors, joystick, e-stop, the muxes and the
+│   │                              collision monitor
 │   ├── perception_pkg/            Sensors and fusion  ← a folder, NOT a package
 │   │   ├── sensor_fusion/           the EKF + the bring-up launch file
 │   │   ├── wheel_odometry/          encoder counts → position estimate
@@ -257,14 +258,16 @@ helios_ws/
 │   │   │                            ZED driver never sets, for the EKF
 │   │   ├── camera/zed_custom_tuning/ ours: our departures from Stereolabs'
 │   │   │                            shipped parameter defaults
+│   │   ├── camera/person_obstacles/ ours: ZED-detected people as obstacles
 │   │   ├── lidar/urg_node2/         Hokuyo driver (upstream submodule)
 │   │   └── lidar/custom_config/     ours: the Hokuyo's parameters and launch
 │   │                                file, kept out of the submodule
 │   ├── mapping_localization_pkg/  Map building and localization
 │   │   ├── slam_toolbox/            2D laser SLAM
 │   │   ├── rtabmap/                 3D camera + laser SLAM
-│   │   └── localization/            AMCL in an already-built map
-│   ├── navigation_pkg/            Nav2: goal in, /cmd_vel out. Config and
+│   │   ├── localization/            AMCL in an already-built map, self-recovery
+│   │   └── exploration/             frontier detection and goal selection
+│   ├── navigation_pkg/            Nav2: goal in, /cmd_vel_smoothed out. Config and
 │   │                              launch only; every node is upstream nav2.
 │   ├── rl_pkg/                    RL controller  ← a folder, NOT a package
 │   │   ├── rl_sim/                  training simulator and exported policies
@@ -294,9 +297,10 @@ pass to `ros2 launch` and `colcon build --packages-select`, are
 `zed_custom_tuning`, `custom_config`, `rl_bridge`, `rl_supervisor`,
 `cosmos_bridge` and `voice_bridge`. Every other top-level folder under `src/` *is* a package.
 
-`voice_server` is the odd one out: our code, but not a ROS package, and colcon
-never builds it. It runs in its own virtualenv, so faster-whisper never shares
-an interpreter with ROS 2 Jazzy.
+`cosmos_server` and `voice_server` are our code but not ROS packages, and colcon
+never builds them. The reasoner runs in Docker and the speech server in its own
+virtualenv, so neither shares an interpreter with ROS 2 Jazzy. `rl_sim` is the
+same: it trains in `.venvs/rl_train`, outside colcon.
 
 **The three vendor folders are git submodules** pulled from Stereolabs, Hokuyo
 and NVIDIA. Do not edit them: changes there are not tracked by
@@ -439,3 +443,9 @@ To understand it, in this order:
    mapping approaches, localizing in a saved map, and how maps are saved
 5. [`navigation_pkg`](src/navigation_pkg/README.md): Nav2, and the
    mecanum-specific tuning that a differential-drive config would get wrong
+6. [`rl_pkg`](src/rl_pkg/README.md): the RL policy, how it is trained in
+   MuJoCo, and `rl_supervisor`'s fallback to Nav2
+7. [`cosmos_pkg`](src/cosmos_pkg/README.md): Cosmos3-Edge goal reasoning from
+   words, voice or a photo, and what it is and is not trusted with
+8. [`sim_pkg`](src/sim_pkg/README.md): the Gazebo simulation, what it models
+   and what it does not

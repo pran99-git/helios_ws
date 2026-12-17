@@ -15,6 +15,7 @@ it, not a layer inside the loop. Nothing in this package hands a path to
   /odometry/filtered   ─┤                       ┌──────────────┐
   TF map -> base_link  ─┼──►  contract.py  ────►│ tracker.onnx │
   /rl/goal_pose ─► planner_server ─► route ─┘   │  73 -> 3     │
+  (from rl_supervisor or a script)              │              │
                                      73 values  │  onnxruntime │
                                                 └──────┬───────┘
                                       action in -1..1  │
@@ -33,6 +34,11 @@ it, not a layer inside the loop. Nothing in this package hands a path to
 Priority 30 is the whole fallback mechanism. While this node publishes it
 outranks Nav2; when it stops, `autonomy_mux` times its input out after 0.5 s and
 Nav2 takes the rover back. The joystick and the e-stop both outrank it.
+
+This node does not decide whether the policy is coping. That is
+[`rl_supervisor`](../rl_supervisor/README.md)'s job: it reads `/rl/status` and
+hands the goal to Nav2 when the policy faults, goes silent or stops making
+progress.
 
 ## The contract, and why it is shared code
 
@@ -79,7 +85,7 @@ order:
 by default**. The policy's learned response to its own yaw rate is a D-term
 through the loop's lag, which sustains a limit cycle at about 1.7 Hz.
 
-| | wz sign reversals/s | success |
+| tracker_v1, lab map | wz sign reversals/s | success |
 |---|---|---|
 | All channels live | 3.83 | 10/10 |
 | Channels 69, 72 blinded | 2.43 | 10/10 |
@@ -141,11 +147,18 @@ route and the command itself.
 | Goal position | the stand-down sentinel, so the node drops the goal |
 | The policy's own command | logged as an error and the rover holds |
 
-### Asking the planner again
+### Asking the planner
 
-A refused route is retried on a doubling wait rather than on every tick. One
-unreachable goal in the first live run drew 966 requests in 46.3 s at the
-control rate; the schedule below settles at one request every 2 s.
+A route is requested when a goal arrives, every `replan_period` (1 s), and
+early when the rover is more than `route_deviation` (1 m) off the route.
+
+| Case | What the node does |
+|---|---|
+| Planner answers for a goal that has since been replaced or cancelled | Ignores the answer and asks for the current goal |
+| A request goes unanswered past `planner_timeout` (5 s) | Treats it as lost and sends a new one |
+| Route refused, empty, or holding a non-finite pose | Retries on a doubling wait, not on every tick |
+
+The retry wait settles at one request every 2 s:
 
 ```
 failure   1     2     3     4     5+
@@ -208,8 +221,8 @@ rather than indistinguishable from laser-only.
 
    It exports the actor alone, then drives the simulator with the original
    `.zip` and replays every observation through the exported file. Measured
-   agreement: 4e-07 on `cluttered`, 5e-07 on the lab map, against a 1e-05
-   tolerance. A failure here exits non-zero and says not to deploy.
+   agreement for tracker_v3: 3e-07 on `cluttered`, 4e-07 on the lab map,
+   against a 1e-05 tolerance. A failure here exits non-zero and says not to deploy.
 
 2. **Bench check** before the wheels turn. Run the stack, then watch
    `/rl/status` and `/cmd_vel_rl` with the rover on a stand.
@@ -222,12 +235,12 @@ rather than indistinguishable from laser-only.
 | Gap | Effect | Status |
 |---|---|---|
 | Depth never run live | The fused path is wired and verified against a synthetic cloud, but has never seen the real ZED. | Launch with `depth:=false` to fall back to laser-only |
-| Obstacle avoidance unproven | tracker_v1 ignored its scan entirely; tracker_v3 has not been tested for it | Keep the fallback behind it |
-| Yaw swing | tracker_v3 passes the reversal gate in sim but its yaw RMS is above the 0.14 rad/s amplitude gate; untested on the ground | Watch the first live runs |
+| Obstacle avoidance unproven | tracker_v3 follows the planner's collision-free route; its use of the scan is untested | Keep `rl_supervisor` and the collision monitor behind it |
+| Yaw swing | tracker_v3 passes the reversal gate in sim but its yaw RMS is above the 0.14 rad/s amplitude gate at full speed | Run at `speed_scale:=0.6` |
 | Replanning untrained | tracker_v3 trained on one route per episode; here a route arrives every second. In sim with replanning on it scores the same | Train with `env.replan_period` set |
-| Long-route parking | On long routes with clutter close by, tracker_v3 can stop with its forward output clipped at standstill and not restart | Under investigation in `rl_sim` |
-| It cannot see an override | While the joystick or e-stop holds the mux, this node keeps publishing and its commanded-twist channel claims a twist the wheels never got. The policy reads that as total slip, and resumes from a command the rover is not at. | A supervisor comparing `/cmd_vel_rl` against `/cmd_vel` would close it |
-| No supervisor | Nothing demotes to Nav2 on loss of progress or a scan floor | Not built |
+| Long-route parking | On long routes with clutter close by, tracker_v3 can stop with its forward output clipped at standstill and not restart | `rl_supervisor` hands the goal to Nav2 after 15 s without progress |
+| It cannot see an override | While the joystick or e-stop holds the mux, this node keeps publishing and its commanded-twist channel claims a twist the wheels never got. The policy reads that as total slip, and resumes from a command the rover is not at | Open |
+| No scan floor | Nothing demotes to Nav2 because an obstacle is close | The collision monitor still slows and stops every command |
 
 ## Build
 
@@ -244,33 +257,34 @@ source install/setup.bash
 
 ## Run
 
-Deploy `tracker_v3.onnx`. `tracker_v1` and `tracker_v2` were trained in an
-older velocity envelope and action mapping and must not be deployed: under
-the current ones their strafe is 7.5x larger, their inputs rescale and their
-forward speeds shift.
+Deploy `tracker_v3.onnx`. The older policies in
+[`rl_sim/policies/`](../rl_sim/policies/README.md) were trained in a different
+velocity envelope and must not be deployed.
 
 Needs, in order: `roboclaw_driver`, `sensor_fusion` bringup, AMCL
 localization, and `navigation_pkg` for `planner_server`. Full sequence in
-`launch_helios.md`.
+[`launch_helios.md`](../../../launch_helios.md).
 
 ```bash
 ros2 launch rl_bridge rl_bridge.launch.py \
     policy:=$HOME/helios_ws/src/rl_pkg/rl_sim/policies/tracker_v3.onnx \
     speed_scale:=0.6
 
-# then send a goal, NOT to /goal_pose
+# then send a goal, NOT to /goal_pose (or use rl_supervisor's /mission/goal_pose)
 ros2 topic pub --once /rl/goal_pose geometry_msgs/PoseStamped \
     '{header: {frame_id: map}, pose: {position: {x: 2.0, y: 1.0}, orientation: {w: 1.0}}}'
 ```
 
 Do not send goals to Nav2's `bt_navigator` at the same time. Both would
-drive.
+drive. With `rl_supervisor` running, send goals to `/mission/goal_pose` only;
+a goal sent here bypasses it.
 
 ## Related
 
 | Package | Relationship |
 |---|---|
-| `rl_sim` | Trains the policy, and imports `contract.py`, `limits.py`, `poses.py` and `routes.py` from here |
+| `rl_sim` | Trains the policy, and imports `contract.py`, `limits.py`, `poses.py`, `routes.py` and `policy.py` from here |
 | `cosmos_bridge` | Imports `poses.py` from here |
+| `rl_supervisor` | Sends goals on `/rl/goal_pose`, reads `/rl/status` |
 | `navigation_pkg` | `planner_server` for routes, and MPPI as the fallback |
 | `low_level_control_pkg` | `twist_mux` priorities and the e-stop above this node |

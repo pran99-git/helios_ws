@@ -918,12 +918,12 @@
       </div>
       <figure class="dgfig">
         <p class="scroll-hint">Scroll sideways to see the whole diagram.</p>
-        <div class="scroller"><svg class="dg " viewBox="0 0 1110 640" role="img" aria-label="Control and safety: the e-stop, the joystick and Nav2 each publish on their own topic; twist_mux forwards the highest-priority one still talking to the one motor driver, which drives the RoboClaws." xmlns="http://www.w3.org/2000/svg"><defs><marker id="dc-d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah ah-d"/></marker><marker id="dc-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah ah-c"/></marker><marker id="dc-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah ah-t"/></marker></defs>
+        <div class="scroller"><svg class="dg " viewBox="0 0 1110 640" role="img" aria-label="Control and safety: the e-stop, the joystick and autonomy each publish on their own topic. Autonomy is the RL policy over Nav2, checked by the collision monitor first. twist_mux forwards the highest-priority input still talking to the one motor driver, which drives the RoboClaws." xmlns="http://www.w3.org/2000/svg"><defs><marker id="dc-d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah ah-d"/></marker><marker id="dc-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah ah-c"/></marker><marker id="dc-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah ah-t"/></marker></defs>
 <rect x="0" y="186" width="132" height="60" rx="6" class="b hw"/>
 <rect x="184" y="186" width="132" height="60" rx="6" class="b"/>
 <rect x="400" y="24" width="210" height="156" rx="6" class="b"/>
 <rect x="400" y="210" width="210" height="72" rx="6" class="b"/>
-<rect x="400" y="316" width="210" height="60" rx="6" class="b ghost"/>
+<rect x="400" y="300" width="210" height="96" rx="6" class="b"/>
 <rect x="790" y="24" width="300" height="360" rx="8" class="b"/>
 <rect x="806" y="114" width="210" height="8" rx="2" class="bar-track"/>
 <rect x="806" y="114" width="210.0" height="8" rx="2" class="bar"/>
@@ -962,8 +962,12 @@
 <text x="412" y="232" class="tc" text-anchor="start" data-bx="400,210,210,72">teleop_joy</text>
 <text x="412" y="252" class="ts" text-anchor="start" data-bx="400,210,210,72">hold R to drive (deadman)</text>
 <text x="412" y="268" class="ts" text-anchor="start" data-bx="400,210,210,72">up to 0.40 m/s, 0.8 rad/s</text>
-<text x="412" y="338" class="tc" text-anchor="start" data-bx="400,316,210,60">velocity_smoother</text>
-<text x="412" y="358" class="ts" text-anchor="start" data-bx="400,316,210,60">from navigation</text>
+<text x="412" y="322" class="tc" text-anchor="start" data-bx="400,300,210,96">collision_monitor</text>
+<text x="412" y="342" class="ts" text-anchor="start" data-bx="400,300,210,96">RL policy over Nav2, then</text>
+
+<text x="412" y="358" class="ts" text-anchor="start" data-bx="400,300,210,96">slowed or stopped near</text>
+
+<text x="412" y="374" class="ts" text-anchor="start" data-bx="400,300,210,96">obstacles and people</text>
 <text x="806" y="48" class="tc" text-anchor="start">twist_mux</text>
 <text x="806" y="66" class="ts" text-anchor="start">forwards the highest-priority</text>
 <text x="806" y="82" class="ts" text-anchor="start">input that is still talking</text>
@@ -974,11 +978,11 @@
 <text x="1074" y="260" class="prio" text-anchor="end">100</text>
 <text x="806" y="240" class="ts ts-ink" text-anchor="start">joystick</text>
 <text x="1074" y="360" class="prio" text-anchor="end">10</text>
-<text x="806" y="340" class="ts ts-ink" text-anchor="start">Nav2</text>
+<text x="806" y="340" class="ts ts-ink" text-anchor="start">autonomy</text>
 <text x="700.0" y="107.0" class="lb lb-c" text-anchor="middle">/cmd_vel_estop</text>
 <text x="700.0" y="165.0" class="lb" text-anchor="middle">/cmd_vel_lock</text>
 <text x="700.0" y="243.0" class="lb lb-c" text-anchor="middle">/cmd_vel_joy</text>
-<text x="700.0" y="343.0" class="lb lb-c" text-anchor="middle">/cmd_vel_smoothed</text>
+<text x="700.0" y="343.0" class="lb lb-c" text-anchor="middle">/cmd_vel_safe</text>
 <text x="952" y="411" class="lb lb-c" text-anchor="start">/cmd_vel</text>
 <text x="802" y="452" class="tc" text-anchor="start" data-bx="790,430,300,92">roboclaw_driver</text>
 <text x="802" y="472" class="ts" text-anchor="start" data-bx="790,430,300,92">mecanum inverse kinematics, 20 Hz</text>
@@ -991,11 +995,11 @@
 <text x="605" y="469" class="lb" text-anchor="middle">/roboclaw/wheel_encoders, 30 Hz</text>
 <text x="420" y="498" class="ts" text-anchor="start">to wheel_odometry</text>
 </svg></div>
-        <figcaption>The bars are twist_mux priorities. Holding the deadman button overrides autonomy; the e-stop overrides everything.</figcaption>
+        <figcaption>The bars are twist_mux priorities. Holding the deadman button overrides autonomy; the e-stop overrides everything. Only autonomy passes the collision monitor, so the joystick can always drive out of a tight spot.</figcaption>
       </figure>
       <div class="stops">
         <h4>Four independent ways it stops</h4>
-        <p>Each layer covers a failure the one above it cannot. Distances are from top speed, 0.40 m/s.</p>
+        <p>Each layer covers a failure the one above it cannot. Distances are from top speed, 0.40 m/s. Before any of them, the collision monitor slows autonomy within 1.2 s of an obstacle or a person, and stops it if a sensor goes quiet.</p>
         <table>
           <thead><tr><th scope="col">If</th><th scope="col">Then</th></tr></thead>
           <tbody>
@@ -1045,7 +1049,9 @@
           <div><dt>Mapping</dt><dd>5 cm 2D grid with loop closure; 3D maps with RTAB-Map</dd></div>
           <div><dt>Localization</dt><dd>AMCL, 500 to 5000 particles, recovers on its own</dd></div>
           <div><dt>Planning and control</dt><dd>Smac 2D planner; MPPI, 1000 trajectories at 20 Hz</dd></div>
-          <div><dt>Language goals</dt><dd>Cosmos3-Edge, running on the Orin (in development)</dd></div>
+          <div><dt>Obstacle safety</dt><dd>Nav2 collision monitor on laser, depth cloud and ZED person detection</dd></div>
+          <div><dt>Learned control</dt><dd>RL policy trained in MuJoCo, with Nav2 as fallback (in development)</dd></div>
+          <div><dt>Language goals</dt><dd>Cosmos3-Edge on the Orin, from words or a photo (in development)</dd></div>
         </dl>
       </div>
     </div>

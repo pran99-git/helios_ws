@@ -1,38 +1,54 @@
 # wheel_odometry
 
-Turns raw wheel encoder counts into an estimate of where the robot is.
+Turns raw wheel encoder counts into an estimate of how the rover moved.
 
-One node, `wheel_odometry_node`. It subscribes to `roboclaw/wheel_encoders`
-(four raw counters), applies mecanum kinematics to recover how the robot body
-moved, integrates that into a position, and publishes `nav_msgs/Odometry` on
-`/wheel/odometry` for the EKF to fuse.
+One node, `wheel_odometry_node`. It reads four raw encoder counters, applies
+mecanum kinematics to recover the body motion, integrates that into a pose,
+and publishes `nav_msgs/Odometry` on `/wheel/odometry` for the EKF.
 
-> **This node does not touch the motor controllers.** All RoboClaw serial I/O
+> **This node never touches the motor controllers.** All RoboClaw serial I/O
 > belongs to `roboclaw_driver_node` in
-> [`low_level_control_pkg`](../../low_level_control_pkg/README.md): a single
-> serial port cannot safely be shared between two processes. This node consumes
-> that driver's topic and does everything downstream of it.
-
-**Read [the root README](../../../README.md) first** for the system overview.
+> [`low_level_control_pkg`](../../low_level_control_pkg/README.md). This node
+> only consumes that driver's topic.
 
 ---
 
-## What odometry is, and why mecanum makes it harder
+## Architecture
 
-**Odometry** is estimating how far you have moved by counting your own wheel
-rotations, which is dead reckoning. Each wheel carries a quadrature
-**encoder**: a sensor producing a counter that ticks up as the wheel turns
-forward and down as it turns back. Knowing counts-per-revolution and wheel radius converts ticks
-into metres travelled.
+```
+  low_level_control_pkg                 wheel_odometry                        sensor_fusion
+  ─────────────────────                 ──────────────                        ─────────────
+  roboclaw_driver_node                  wheel_odometry_node
+        │                               ┌──────────────────────────┐
+        │ roboclaw/wheel_encoders ────► │ counts -> metres per wheel│
+        │ JointState, raw counts,       │ mecanum forward kinematics│
+        │ stamped at read time          │ midpoint pose integration │
+        │                               └────────────┬─────────────┘
+        │                                            │ /wheel/odometry
+        │                                            ▼
+        │                                    ekf_filter_node (odom0: vx, vy, vyaw)
+```
 
-On a normal differential-drive robot, two wheel distances are enough to
-reconstruct the motion. Mecanum wheels are different: the angled rollers mean
-each wheel's rotation contributes to forward motion, sideways motion *and*
-rotation at the same time. All four wheels must be read, and the body motion is
-recovered by combining them.
+| Direction | Package | Topic | Relation |
+|---|---|---|---|
+| Upstream | [`low_level_control_pkg`](../../low_level_control_pkg/README.md) | `roboclaw/wheel_encoders` | `sensor_msgs/JointState`, `position[]` = raw counts, named by corner |
+| Downstream | [`sensor_fusion`](../sensor_fusion/README.md) | `/wheel/odometry` | The EKF fuses only the twist (`vx`, `vy`, `vyaw`) |
+| Optional | | TF `odom -> base_link` | Off in the real stack; the EKF owns that transform |
+| Shared geometry | [`helios_description`](../../helios_description/README.md), `low_level_control_pkg` | | Same wheel constants; see [Geometry](#geometry-is-shared) |
 
-With per-wheel linear displacements `d_fl, d_fr, d_rl, d_rr`, wheel radius `r`,
-and `L = (wheelbase + track_width) / 2`:
+There is no rate parameter. One odometry message goes out per encoder message,
+so the rate is the driver's `encoder_publish_rate` (30 Hz).
+
+---
+
+## How it works
+
+### Mecanum kinematics
+
+Each mecanum wheel's angled rollers contribute to forward motion, sideways
+motion and rotation at once, so all four wheels are combined. With per-wheel
+displacements `d_fl, d_fr, d_rl, d_rr` and lever arm
+`L = (wheelbase + track_width) / 2`:
 
 ```
 forward     dx = ( d_fl + d_fr + d_rl + d_rr) / 4
@@ -40,191 +56,95 @@ sideways    dy = (-d_fl + d_fr + d_rl - d_rr) / 4
 rotation    dθ = (-d_fl + d_fr - d_rl + d_rr) / (4·L) · yaw_scale
 ```
 
-`yaw_scale` is an empirical correction on the rotation term only, because the
-rollers slip during a turn and the effective lever arm is not the geometric one.
-It is covered under [the config](#configwheel_odometryyaml).
+All four equal means forward; diagonal pairs opposed means strafe; left pair
+opposed to right pair means spin. The pose `(x, y, θ)` is integrated using
+the midpoint heading of each step. This is the exact inverse of
+`low_level_control_pkg`'s `mecanum_kinematics`; change one and check the
+other.
 
-Read those as difference patterns: all four the same → pure forward; diagonal
-pairs opposed → strafe; left pair opposed to right pair → spin in place. This is
-the standard X-roller mecanum model. The node integrates these increments into a
-planar pose `(x, y, θ)` using the midpoint heading over each step, and handles
-the encoders' signed 32-bit wraparound.
+### Timing
 
-### Why this output is fused rather than trusted
+Velocity is displacement divided by the time between two encoder messages.
+That time comes from the message **header stamp**, which the driver sets when
+it reads the encoders, so delivery jitter does not turn into speed spikes. A
+zero stamp falls back to arrival time. Messages with a non-increasing stamp
+are skipped, and their counts roll into the next step.
 
-Dead reckoning drifts: every slip and every rounding error is added to the total
-permanently and never corrected. Mecanum wheels slip *more* than ordinary
-wheels, and they slip most in the sideways direction, so `vy` is the noisiest
-output here.
+### Why the EKF fuses only velocities
 
-That is why the EKF fuses this with the ZED's visual-inertial odometry, and why
-it fuses **only the velocities** from this node, not the absolute position. The
-covariance values in the config tell the EKF how much to distrust each channel:
-they are how "wheel `vy` is unreliable" gets expressed numerically.
-
----
-
-## Interfaces
-
-| Direction | Name | Type | Notes |
-|---|---|---|---|
-| Subscribes | `roboclaw/wheel_encoders` | `sensor_msgs/JointState` | `position[]` = raw counts per corner |
-| Publishes | `/wheel/odometry` | `nav_msgs/Odometry` | twist has `linear.x`, `linear.y`, `angular.z` |
-| Publishes | TF `odom → base_link` | `tf2` | **disabled in normal operation**, see below |
-
-There is no publish rate parameter: one odometry message goes out per encoder
-message received, so the rate is set by the driver's `encoder_publish_rate`.
-
-### On TF publishing
-
-The node *can* publish `odom → base_link`, and does by default when run standalone.
-
-On the real robot it must not, because the EKF publishes that same transform and
-two publishers of one transform makes the robot's position flicker between two
-answers. `sensor_fusion/launch/bringup.launch.py` therefore starts this node
-with `publish_tf: False` overriding the config file.
-
-Leave `publish_tf: true` in the YAML; it makes the node usable on its own for
-calibration, and the bring-up overrides it where it matters.
+Dead reckoning drifts: every slip is added to the total and never corrected.
+Mecanum wheels slip most sideways, so `vy` is the noisiest output. The EKF
+takes this node's velocities, weighs them against the ZED's using the
+covariances in the config, and integrates its own position.
 
 ---
 
 ## Files
 
-```
-wheel_odometry/
-  wheel_odometry_node.py    Thin ROS adapter. Parameters, pub/sub, conversion.
-  mecanum_odometry.py       The maths. Forward kinematics + pose integration,
-                            no ROS dependency.
-  __init__.py               Marks the directory as a Python package.
-config/
-  wheel_odometry.yaml       Geometry, encoder counts, sign flags, covariances.
-launch/
-  wheel_odometry.launch.py  Starts the node with the config file.
-udev/
-  99-roboclaw.rules         Pins the RoboClaw USB ports to stable names.
-setup.py / setup.cfg        Python package build; declares the executable.
-package.xml                 Package metadata and dependencies.
-```
+| File | Role |
+|---|---|
+| `wheel_odometry/mecanum_odometry.py` | The maths, no ROS imports: `validate_geometry`, `meters_per_count`, `lever_arm`, `body_displacement`, `PlanarPose`, `yaw_to_quaternion_zw` |
+| `wheel_odometry/wheel_odometry_node.py` | Thin ROS adapter: parameters, pub/sub, message conversion |
+| `config/wheel_odometry.yaml` | Geometry, encoder counts, sign flags, covariances |
+| `launch/wheel_odometry.launch.py` | Starts the node; `config_file:=` selects another YAML |
+| `udev/99-roboclaw.rules` | Stable `/dev/roboclaw_left` and `/dev/roboclaw_right` names, used by the RoboClaw driver; install steps are in the [`low_level_control_pkg` README](../../low_level_control_pkg/README.md) |
 
-### `wheel_odometry/mecanum_odometry.py`
+Corners are matched by name (`front_left`, `front_right`, `rear_left`,
+`rear_right`). Which motor channel is which corner is decided by the driver,
+not here. The `invert_*` flags fix sign, not identity.
 
-The maths, with no ROS imports, so it can be read and tested on its own:
-`validate_geometry`, `meters_per_count`, `lever_arm`, `body_displacement` (the
-forward kinematics above, including `yaw_scale`), `PlanarPose`
-(midpoint-heading integration) and `yaw_to_quaternion_zw`. It is the exact inverse
-of `low_level_control_pkg`'s `mecanum_kinematics`; change one and check the
-other.
-
-### `wheel_odometry/wheel_odometry_node.py`
-
-The ROS adapter. Declares parameters, subscribes to the encoder topic, converts
-counts to per-wheel metres, hands them to `mecanum_odometry`, and publishes the
-result as `nav_msgs/Odometry`.
-
-One thing is hardcoded rather than configurable: which motor channel is which
-corner. Left controller `M2` = front left, `M1` = rear left; right controller
-`M1` = front right, `M2` = rear right. That mapping reflects the physical
-wiring. If a wheel is rewired, this is the file to change. The config's
-`invert_*` flags fix *sign*, not *identity*.
-
-### `config/wheel_odometry.yaml`
-
-| Parameter | Value | What it does |
-|---|---|---|
-| `encoder_topic` | `roboclaw/wheel_encoders` | Where counts come from |
-| `wheel_radius` | 0.076 m | Counts → metres |
-| `wheelbase` | 0.220 m | Front↔rear spacing; affects rotation scale |
-| `track_width` | 0.330 m | Left↔right spacing; affects rotation scale |
-| `counts_per_rev` | 2448.0 | 12 PPR × 4 (quadrature) × 51 (gearbox) |
-| `yaw_scale` | 1.032 | Corrects the mecanum roller-slip yaw bias. See below |
-| `invert_*` (×4) | all `false` | Flip if a wheel counts down when driven forward |
-| `publish_tf` | `true` | Overridden to `false` by the bring-up |
-| `pose_covariance_diagonal` | `[0.01, 0.05, 1e+6, 1e+6, 1e+6, 0.05]` | Unused: the EKF fuses only the twist |
-| `twist_covariance_diagonal` | `[0.01, 0.05, 1e+6, 1e+6, 1e+6, 0.5]` | How much the EKF should trust each velocity channel |
-
-Notes on those values.
-
-**`counts_per_rev` is per wheel revolution, not per motor revolution.** The
-encoder is on the motor shaft before the 51:1 gearbox, and quadrature decoding
-gives four edges per pulse, hence `12 × 4 × 51`.
-
-**The `1e+6` covariance entries mean "ignore this".** Order is
-`[x, y, z, roll, pitch, yaw]`. A ground robot cannot observe z, roll or pitch
-from wheel encoders, so those get an enormous variance and the EKF discards
-them. The real values are x, y and yaw.
-
-(Written `1e+6`, with the explicit `+`, on purpose. ROS 2's own YAML parser
-reads `1e6` as a float either way, but strict YAML 1.1, which PyYAML
-implements, requires a signed exponent and otherwise parses it as a *string*.
-Any Python tooling that reads these configs would silently get `'1e6'`.)
-
-**`yaw_scale` corrects a bias the geometric model cannot see.** The forward
-kinematics divide by `4·L` with `L = (wheelbase + track_width)/2 = 0.275 m`.
-Mecanum rollers slip laterally during rotation, so the *effective* lever arm is
-shorter than the geometric one, and because `dθ` is inversely proportional to
-`L`, a shorter true `L` means the model **under-reports** yaw.
-
-Measured over three in-place spin windows against the ZED gyro, de-biased by its
-own measured -0.1355 deg/s stationary offset:
-
-| Window | Duration | wheel / truth |
-|---|---|---|
-| seg8 | 25.4 s | 0.9687 |
-| seg9 | 66.1 s | 0.9702 |
-| spin2 | 99.7 s | 0.9670 |
-| **mean** | | **0.9686** (spread ±0.0016) |
-
-`yaw_scale = 1/0.9686 = 1.032`, implying an effective lever arm of 0.2664 m.
-Over a 1335 deg spin that removed 44 deg of yaw error. It was calibrated during
-**pure in-place rotation only**, so it is one scalar standing in for what is
-really a motion-dependent effect. Set it back to 1.0 to disable, without
-touching the geometry.
-
-**The twist `vyaw` variance is 0.5, ten times the pose one.** This is not a
-typo, and only the twist entry is read, since the EKF fuses indices 6, 7 and 11
-(velocities only). On a mecanum base, yaw from wheel encoders is the worst
-possible yaw source: it comes from encoder differences over a lever arm the
-rollers make uncertain, and the resulting error is a **scale bias**, which does
-not average out, it integrates. Covariance handles noise; it cannot handle bias.
-
-Measured on `rtabmap_20260825_150118.db`: over a 16.8 m loop with 1311 deg of
-rotation, the fused odometry accumulated 37 deg of yaw error against a LiDAR
-scan-alignment ground truth of +2.0 deg and 5 cm. Raising the wheels' `vyaw`
-from 0.05 to 0.5 moved the ZED-to-wheel yaw weighting from 5:1 to 50:1: the VIO
-owns yaw, and the wheels remain a graceful fallback if the camera drops out.
-`yaw_scale` above is the actual fix for the bias; this is the mitigation.
-
-**`y` is deliberately 5× `x`.** Both are observable on a mecanum rover, but they
-are not equally trustworthy. Lateral motion is produced entirely by the free
-rollers, and the per-wheel velocity PID has no body-level feedback: it holds
-each wheel to its setpoint and cannot tell that the body went sideways instead
-of straight. Ground tests confirmed the rover tracks well forward/back and in
-yaw, and drifts off-axis only when strafing. The raised variance is what tells
-the EKF to lean on the ZED's visual-inertial odometry for lateral velocity while
-still trusting the wheels longitudinally. AMCL's `alpha5` is set high for the
-same reason.
-
-**The geometry constants also appear in `helios_description/urdf/base.xacro` and
-in the RoboClaw driver.** They are not shared automatically. Re-measuring the
-rover means editing all three.
-
-### `launch/wheel_odometry.launch.py`
-
-Starts the node with the config file. Accepts `config_file:=/path/to/params.yaml`
-to point at an alternative, useful for testing calibration values without
-editing the tracked config.
-
-### `udev/99-roboclaw.rules`
-
-A Linux rule giving each RoboClaw a stable device name. It lives in this package
-for historical reasons; it is now used by
-[`low_level_control_pkg`](../../low_level_control_pkg/README.md), which owns the
-serial ports. Installation instructions are in that package's README.
+`mecanum_odometry.body_displacement` is also tested from `sim_pkg`, which
+uses it in its drive model.
 
 ---
 
-## Build
+## Configuration
+
+| Parameter | Value | Unit | Meaning |
+|---|---|---|---|
+| `encoder_topic` | `roboclaw/wheel_encoders` | | Where counts come from |
+| `wheel_radius` | 0.076 | m | 152 mm mecanum wheel |
+| `wheelbase` | 0.220 | m | Front to rear wheel centres |
+| `track_width` | 0.330 | m | Left to right wheel centres |
+| `counts_per_rev` | 2448.0 | counts | Per **wheel** revolution: 12 PPR × 4 (quadrature) × 51 (gearbox) |
+| `yaw_scale` | 1.032 | | Correction on the rotation term only; see below |
+| `invert_*` (×4) | `false` | | Flip a wheel that counts down when driven forward |
+| `publish_tf` | `true` | | Bring-up overrides it to `false` |
+| `pose_covariance_diagonal` | `[0.01, 0.05, 1e+6, 1e+6, 1e+6, 0.05]` | m², rad² | Not fused by the EKF |
+| `twist_covariance_diagonal` | `[0.01, 0.05, 1e+6, 1e+6, 1e+6, 0.5]` | (m/s)², (rad/s)² | How much the EKF trusts each velocity |
+
+Covariance order is `[x, y, z, roll, pitch, yaw]`. `1e+6` means "ignore":
+wheels cannot observe z, roll or pitch. Write the exponent signed: strict
+YAML 1.1 (PyYAML) reads `1e6` as a string.
+
+**`yaw_scale = 1.032`.** Rollers slip laterally while turning, so the
+effective lever arm is shorter than the geometric 0.275 m and the model
+under-reports yaw. Three in-place spins against the de-biased ZED gyro gave
+wheel/truth ratios of 0.9687, 0.9702 and 0.9670 (mean 0.9686), so
+`yaw_scale = 1/0.9686`. It was calibrated on pure rotation only. Set it to
+1.0 to disable.
+
+**Twist `vyaw` variance is 0.5.** Wheel yaw on mecanum carries a scale bias,
+and bias integrates rather than averaging out. Against the ZED's 0.01, the
+50:1 ratio lets the visual-inertial odometry own yaw while the wheels remain a
+fallback if the camera loses tracking. The full ratio table is in the
+[`custom_covariance` README](../camera/custom_covariance/README.md#tuning).
+
+**`vy` variance is 5× `vx`.** Lateral motion comes entirely from the free
+rollers, and the per-wheel PID cannot tell that the body went sideways. The
+EKF leans on the ZED for lateral velocity and on the wheels longitudinally.
+
+### Geometry is shared
+
+`wheel_radius`, `wheelbase`, `track_width` and `counts_per_rev` also live in
+`low_level_control_pkg/config/roboclaw.yaml`, and the wheel geometry in
+`helios_description/urdf/base.xacro`. They are not shared automatically.
+`low_level_control_pkg/test/test_shared_geometry.py` fails if the two YAML
+files disagree. Re-measuring the rover means editing all three.
+
+---
+
+## Build and run
 
 ```bash
 cd ~/helios_ws
@@ -232,15 +152,13 @@ colcon build --packages-select wheel_odometry --symlink-install
 source install/setup.bash
 ```
 
-## Run
-
-Normally started by the bring-up, not directly:
+On the robot it runs as part of the sensor bring-up, with `publish_tf: false`:
 
 ```bash
 ros2 launch sensor_fusion bringup.launch.py
 ```
 
-Standalone, for calibration (needs the RoboClaw driver running to supply counts):
+Standalone, for calibration (needs the RoboClaw driver for counts):
 
 ```bash
 ros2 launch low_level_control_pkg roboclaw_driver.launch.py   # terminal 1
@@ -252,115 +170,40 @@ ros2 launch wheel_odometry wheel_odometry.launch.py           # terminal 2
 ## Calibration
 
 Do this once per rover, and again after changing wheels, gearboxes or wiring.
-Each step has a clear pass condition.
 
-### Step 1: wheel signs (wheels off the ground)
-
-Every wheel must count *up* when driven forward. Use the monitor in
-`low_level_control_pkg`, which prints all four corners live:
-
-```bash
-ros2 run low_level_control_pkg wheel_monitor
-```
-
-Turn each wheel by hand in its forward direction:
-
-- Every corner should read **positive**. Any that reads negative → set that
-  wheel's `invert_*` flag to `true` in `wheel_odometry.yaml`.
-- If turning one wheel changes a *different* corner's row, the wiring does not
-  match the hardcoded channel map. Fix the cabling or the node, not the flags.
-
-Then check the derived twist: pushing the rover forward should give `vx` > 0,
-strafing left `vy` > 0, rotating counter-clockwise `ωz` > 0.
-
-### Step 2: linear scale (on the ground)
-
-Mark a 1.0 m line. Zero the odometry by restarting the node, push the rover
-along the line, and read the result:
-
-```bash
-ros2 topic echo /wheel/odometry --once
-```
-
-`pose.position.x` should read ≈ 1.0. If it is consistently off, scale
-`counts_per_rev` by `reported / actual`. A ~2 % error is normal for mecanum on
-a hard floor; ~10 % means a wrong constant, not slip.
-
-### Step 3: rotation scale (on the ground)
-
-Rotate the rover in place through a known angle (360° is easiest to judge by
-eye) and compare the yaw in `/wheel/odometry`. Correct the result with
-**`yaw_scale`**, not the geometry: set it to `actual / reported`. The geometry
-constants are shared with two other packages, so changing them to absorb a
-rotation error corrupts the RoboClaw driver's velocity conversion too.
-
-Do this only after step 2 passes, since linear scale error feeds into rotation
-error. The current 1.032 came from three spin windows against the ZED gyro; the
-better reference now that slam_toolbox processes rotation is `map → odom`.
+| Step | Setup | Do | Pass | Fix |
+|---|---|---|---|---|
+| 1. Signs | Wheels off the ground | `ros2 run low_level_control_pkg wheel_monitor`, turn each wheel forward by hand | Every corner reads positive, and only its own row changes | Negative: set that `invert_*` to `true`. Wrong row: fix the wiring or the driver's channel map |
+| 2. Linear | On the ground, 1.0 m marked line | Restart the node, push the rover along the line, `ros2 topic echo /wheel/odometry --once` | `pose.position.x` ≈ 1.0 (about 2% is normal) | Scale `counts_per_rev` by `reported / actual`. About 10% off means a wrong constant |
+| 3. Rotation | On the ground, after step 2 passes | Spin in place through a known angle | Yaw matches | Multiply `yaw_scale` by `actual / reported`. Never change the geometry for this: the driver shares it |
 
 ---
 
 ## Verify
 
-**The node is receiving counts.** The most common failure is that it is not,
-because the RoboClaw driver is not running:
-
 ```bash
-ros2 topic hz roboclaw/wheel_encoders
-ros2 node info /wheel_odometry            # confirm the subscription is connected
-```
-
-Silence on that topic means nothing is publishing counts. Odometry will sit at
-zero and never move.
-
-**Output is sane:**
-
-```bash
+ros2 topic hz roboclaw/wheel_encoders     # ~30 Hz; silence means the driver is not running
 ros2 topic hz /wheel/odometry             # matches the encoder rate
-ros2 topic echo /wheel/odometry --once
-```
-
-With the rover stationary, all velocities should read ~0 and the pose should not
-creep. Creeping while stationary means an encoder is reporting noise.
-
-**It responds correctly to motion.** Push the rover by hand and watch:
-
-```bash
 ros2 topic echo /wheel/odometry --field twist.twist
 ```
 
-Forward → `linear.x` positive. Strafe left → `linear.y` positive. Rotate
-counter-clockwise → `angular.z` positive. Any sign that is backwards is an
+Forward gives `linear.x` positive, strafe left gives `linear.y` positive,
+counter-clockwise gives `angular.z` positive. A backwards sign is an
 `invert_*` flag.
 
-**It is not publishing TF when it shouldn't be.** With the full stack running:
+With the full stack running, this node must not publish TF:
 
 ```bash
-ros2 topic info /tf --verbose | grep -c "Node name: wheel_odometry"
+ros2 topic info /tf --verbose | grep -c "Node name: wheel_odometry"   # expect 0
 ```
-
-Expect `0`. Anything else means `publish_tf` was not overridden and the robot's
-position will fight with the EKF.
 
 ---
 
 ## Limitations
 
-- Dead reckoning drifts without bound. This node is one input to the EKF, not a
-  position source on its own.
-- Mecanum wheels slip laterally more than they roll cleanly, so `vy` is the
-  least trustworthy channel, reflected in its covariance, which is 5× the
-  longitudinal one.
-- Encoders only. This node never commands the motors.
-- Reported motion assumes the wheels are on the ground and gripping; wheels-up
-  testing shows motion that did not happen.
-
----
-
-## Related
-
-- [`low_level_control_pkg`](../../low_level_control_pkg/README.md): publishes
-  the encoder counts, owns the serial ports, has `wheel_monitor`
-- [`sensor_fusion`](../sensor_fusion/README.md): consumes `/wheel/odometry`
-- [`helios_description`](../../helios_description/README.md): same geometry
-  constants
+| Limitation | Consequence |
+|---|---|
+| Dead reckoning | Drifts without bound; only meaningful fused with the ZED |
+| `yaw_scale` is one scalar | Calibrated on pure rotation; combined motions are only approximately corrected |
+| No spike filtering | A bad encoder sample becomes a velocity spike, and the EKF has no rejection gate on `odom0` |
+| Encoders only | Commands never pass through this node |

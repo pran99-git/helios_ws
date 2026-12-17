@@ -32,7 +32,8 @@ anything that runs here runs on the rover the same way.
                                        owns odom -> base_link, /odometry/filtered
 
   stack.launch.py  (replaces terminals 3 to 7)
-     mapper + Nav2 + RL | exploration + joystick, the real launch files
+     mapper + Nav2 + (RL | exploration with rl_supervisor) + joystick,
+     the real launch files
 ```
 
 | Layer | On the rover | In simulation |
@@ -118,7 +119,7 @@ features chosen to exercise each layer:
 | Table and chair (thin legs) | (-1.6, 2.8), (-0.6, 2.9) | Thin obstacles the laser can miss |
 | Low box, 0.10 m tall | (1.4, 1.0) | Below the laser plane; only the ZED cloud sees it |
 | Two boxes, 0.70 m gap | x 5.5 | A squeeze the rover just fits |
-| Chair in a corner | (8.45, 3.45) | The tight-corner case that crashed the real rover |
+| Chair in a corner | (8.45, 3.45) | A tight corner with thin legs |
 | Crate, pillar, cabinet, bin | various | Clutter and RL clearance |
 
 `maps/helios_lab.yaml` is the **exact** map of this world: the obstacles that
@@ -135,7 +136,18 @@ ros2 run sim_pkg world_to_map src/sim_pkg/worlds/helios_lab.sdf src/sim_pkg/maps
 ```bash
 sudo apt install ros-jazzy-ros-gz-sim ros-jazzy-ros-gz-bridge   # once
 cd ~/helios_ws
-colcon build --symlink-install --packages-select low_level_control_pkg sim_pkg
+colcon build --symlink-install --packages-up-to sim_pkg
+```
+
+`--packages-up-to` also builds what the simulator imports or launches:
+`low_level_control_pkg`, `wheel_odometry`, `custom_covariance`,
+`sensor_fusion`, `mapping_localization_pkg`, `navigation_pkg` and
+`rl_supervisor`. `rl:=true` additionally needs `rl_bridge`.
+
+Unit tests for the drive model, the VIO model and the map rasteriser:
+
+```bash
+colcon test --packages-select sim_pkg && colcon test-result --verbose
 ```
 
 ## Run
@@ -162,13 +174,17 @@ ros2 launch sim_pkg stack.launch.py rviz:=true          # T2: slam_toolbox + Nav
 | `mapper` | `slam_toolbox` | `slam_toolbox`, `amcl`, `rtabmap`, `none` | One mapper |
 | `map` | `maps/helios_lab.yaml` | a map `.yaml` | AMCL's map |
 | `nav` | `true` | | Nav2 |
-| `rl` | `false` | | RL policy (`policy`, `speed_scale` 0.6) |
+| `rl` | `false` | | RL policy (`rl_bridge`) |
+| `policy` | `rl_pkg/rl_sim/policies/tracker_v3.onnx` | an `.onnx` | The RL policy |
+| `speed_scale` | `0.6` | 0 to 1 | RL output leash, 1.0 = 0.40 m/s |
 | `explore` | `false` | | Frontier exploration and `rl_supervisor` (needs `slam_toolbox`) |
 | `joy` | `false` | | Gamepad teleop |
 | `rviz` | `false` | | RViz |
 
-RL and exploration together are refused. To add a layer to a running stack,
-start another instance with `mapper:=none nav:=false`.
+Refused at launch: `explore:=true` with `rl:=true` (exploration drives through
+Nav2 via `rl_supervisor`), and `explore:=true` with a mapper other than
+`slam_toolbox` or `none`. To add a layer to a running stack, start another
+instance with `mapper:=none nav:=false`.
 
 | Test | Command |
 |---|---|
@@ -180,9 +196,16 @@ start another instance with `mapper:=none nav:=false`.
 | No Gazebo window | `sim.launch.py gui:=false` |
 | Test with a person source | `sim.launch.py people:=true`, plus something publishing `/zed/zed_node/obj_det/objects` and `person_obstacles` |
 
-Goals go to the same topics as on the rover (`/goal_pose`, `/rl/goal_pose`).
-Drive by keyboard through the joystick
-input, which outranks every autonomy layer:
+Goals go to the same topics as on the rover:
+
+| Goal for | Topic |
+|---|---|
+| Nav2 directly | `/goal_pose` (RViz **2D Goal Pose**) |
+| The RL policy directly (`rl:=true`) | `/rl/goal_pose` |
+| `rl_supervisor` (`explore:=true`) | `/mission/goal_pose`; exploration publishes here |
+
+Drive by keyboard through the joystick input, which outranks every autonomy
+layer:
 
 ```bash
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=cmd_vel_joy
@@ -201,7 +224,9 @@ Gazebo keeps publishing `/clock` and corrupts the next run's time:
 ps -eo pid,args | grep -E "gz sim|ros2 launch" | grep -v grep   # expect nothing
 ```
 
-## Measured against ground truth
+## Odometry against ground truth
+
+Wheel odometry and the EKF, driven open-loop in the default world:
 
 | Check | Truth | Wheel odometry | EKF |
 |---|---|---|---|
@@ -209,13 +234,6 @@ ps -eo pid,args | grep -E "gz sim|ros2 launch" | grep -v grep   # expect nothing
 | Strafe 0.2 m/s, 3 s | 0.680 m | 0.680 m | 0.682 m |
 | Spin 0.5 rad/s, 4 s | 127.7° | 127.7° | 127.8° |
 | Arc 0.3 m/s + 0.3 rad/s, 4 s | 1.221 m, 78.1° | 1.221 m, 78.1° | 1.233 m, 78.3° |
-
-| Pipeline | Result |
-|---|---|
-| slam_toolbox + Nav2, goal through the doorway | Reached, 29 s |
-| slam_toolbox + Nav2 + RL, goal through the doorway | Reached, 56 s |
-| AMCL + Nav2 + RL on the exact map | Reached in 32 s, AMCL within 0.14 m of truth throughout |
-| Exploration | Runs; frontiers in the room corners stall for 25 s each, and slam_toolbox's map slipped by about 1 m in one run |
 
 ## Limitations
 
@@ -225,5 +243,5 @@ ps -eo pid,args | grep -E "gz sim|ros2 launch" | grep -v grep   # expect nothing
 | Kinematic base | The rover does not tip, bounce or wheelspin |
 | Synthetic images | Cameras see flat-shaded Gazebo rendering, not a real room |
 | VIO is true twist + white noise | No tracking loss, no feature-poor drift |
-| Depth cloud slows under load | With Gazebo at full CPU the cloud drops to about 5 Hz; RL then flickers to "depth stale" (laser only) |
+| Depth cloud slows under load | With Gazebo at full CPU the cloud drops to about 5 Hz, and the RL policy falls back to the laser alone while it is stale |
 | One world | Add more under `worlds/` and pass `world:=` |

@@ -13,7 +13,7 @@ switching between them. This node decides who should be trying.
 ## Where it sits
 
 ```
- any goal source ──► /mission/goal_pose   (cosmos_bridge, RViz, a script)
+ any goal source ──► /mission/goal_pose   (cosmos_bridge, exploration, RViz, a script)
                             │
                             ▼
                       rl_supervisor ◄── /rl/status (rl_bridge, 1 Hz)
@@ -81,6 +81,18 @@ move.
 
 ---
 
+## Upstream and downstream
+
+| Package | Relation |
+|---|---|
+| `cosmos_bridge` | Publishes language, voice and photo goals on `/mission/goal_pose` |
+| `exploration` (`mapping_localization_pkg`) | Publishes frontier goals and their cancels on `/mission/goal_pose` |
+| `rl_bridge` | Receives `/rl/goal_pose`; reports health on `/rl/status` |
+| `navigation_pkg` | Nav2 `bt_navigator` serves `navigate_to_pose` |
+| `low_level_control_pkg` | `autonomy_mux` picks whichever controller is publishing |
+
+---
+
 ## Files
 
 | File | Role |
@@ -101,7 +113,9 @@ ros2 launch rl_supervisor rl_supervisor.launch.py
 ```
 
 It needs Nav2 (terminal 5), `rl_bridge` (terminal 7) and a `map` frame
-(terminal 4). Without `rl_bridge` every goal goes straight to Nav2.
+(terminal 4) from [`launch_helios.md`](../../../launch_helios.md). Without
+`rl_bridge` every goal goes straight to Nav2. `sim_pkg`'s
+`stack.launch.py explore:=true` starts this node together with exploration.
 
 ```bash
 ros2 topic pub --once /mission/goal_pose geometry_msgs/PoseStamped \
@@ -113,7 +127,8 @@ ros2 topic echo /supervisor/status
 
 ## Verified in `sim_pkg`
 
-`stack.launch.py mapper:=amcl rl:=true`, goal in the far room of the lab map:
+`stack.launch.py mapper:=amcl rl:=true` with this launch file beside it, goal
+in the far room of the lab map:
 
 | Step | Result |
 |---|---|
