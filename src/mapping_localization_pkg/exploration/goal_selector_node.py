@@ -251,6 +251,14 @@ class GoalSelectorNode(Node):
             msg.pose.position.y = target.y
             msg.pose.orientation.z = math.sin(target.yaw / 2.0)
             msg.pose.orientation.w = math.cos(target.yaw / 2.0)
+        # Without a reader the attempt just times out, which looks like the
+        # rover failing to reach the frontier rather than a missing node.
+        if target is not None and self._goal_pub.get_subscription_count() == 0:
+            self.get_logger().warn(
+                f"nothing subscribes to {self._goal_pub.topic_name}; "
+                "is rl_supervisor running?",
+                throttle_duration_sec=30.0,
+            )
         self._goal_pub.publish(msg)
 
     # ------------------------------------------------------------ selection ---
