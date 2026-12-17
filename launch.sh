@@ -4,7 +4,7 @@
 #
 #   ./launch.sh             start and attach (mapping with slam_toolbox)
 #   ./launch.sh --record    also record a bag to datasets/cosmos_runs/
-#   ./launch.sh --rviz      also open slam_toolbox's RViz
+#   ./launch.sh --rviz      also open Nav2's RViz
 #   ./launch.sh stop        stop everything, last layer first
 #
 # Inside tmux: Ctrl+b then a window number to look at a layer, Ctrl+b d to
@@ -16,7 +16,6 @@ SESSION=helios
 SETUP="source $WS/install/setup.bash"
 COSMOS_DIR="$WS/src/cosmos_pkg/cosmos_server"
 POLICY="$WS/src/rl_pkg/rl_sim/policies/tracker_v3.onnx"
-SPEED_SCALE=0.6   # fraction of the policy's full 0.40 m/s
 
 RECORD_TOPICS=(
   /cmd_vel /cmd_vel_joy /cmd_vel_mux /cmd_vel_rl /cmd_vel_safe /cmd_vel_smoothed
@@ -25,6 +24,7 @@ RECORD_TOPICS=(
   /odometry/filtered /people/keep_out /people/personal_space /plan /rl/route /rl/status
   /rosout /scan /supervisor/status /tf /tf_static
   /zed/zed_node/rgb/color/rect/image/compressed
+  /zed/zed_node/depth/depth_registered   # raw, about 50 MB/s
 )
 
 # Window names, in start order; stop walks them backwards.
@@ -127,13 +127,13 @@ wait_for "sensors + EKF" 90 has_topic /odometry/filtered
 start joystick "ros2 launch low_level_control_pkg joy_teleop.launch.py"
 wait_for "joystick" 30 has_topic /joy
 
-start map "ros2 launch mapping_localization_pkg slam_toolbox.launch.py rviz:=$RVIZ"
+start map "ros2 launch mapping_localization_pkg slam_toolbox.launch.py rviz:=false"
 wait_for "slam_toolbox" 60 has_topic /map
 
-start nav2 "ros2 launch navigation_pkg navigation.launch.py rviz:=false"
+start nav2 "ros2 launch navigation_pkg navigation.launch.py rviz:=$RVIZ"
 wait_for "Nav2" 120 nav2_active
 
-start rl "ros2 launch rl_bridge rl_bridge.launch.py policy:=$POLICY speed_scale:=$SPEED_SCALE"
+start rl "ros2 launch rl_bridge rl_bridge.launch.py policy:=$POLICY"
 wait_for "RL bridge" 60 has_topic /rl/status
 
 start supervisor "ros2 launch rl_supervisor rl_supervisor.launch.py"
@@ -147,12 +147,9 @@ start frontiers "ros2 launch mapping_localization_pkg exploration.launch.py sele
 wait_for "frontier detector" 60 has_topic /exploration/frontiers
 
 if $RECORD; then
-  # Compressed depth when the ZED offers it; raw depth is about 50 MB/s.
-  depth=/zed/zed_node/depth/depth_registered
-  has_topic "$depth/compressedDepth" && depth="$depth/compressedDepth"
   out="$WS/datasets/cosmos_runs/$(date +%Y%m%d_%H%M%S)_ground"
   mkdir -p "$out"
-  start record "ros2 bag record -s mcap -o $out/bag ${RECORD_TOPICS[*]} $depth"
+  start record "ros2 bag record -s mcap -o $out/bag ${RECORD_TOPICS[*]}"
 fi
 
 say "stack is up. Home is where the rover is at its first goal. Send goals from the 'shell' window, e.g.

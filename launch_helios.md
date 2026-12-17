@@ -10,14 +10,14 @@ read [the root README](README.md) and the package READMEs it links to.
 
 ## The short version
 
-**One command for the full Cosmos stack** (slam_toolbox, Nav2, RL at 0.6,
+**One command for the full Cosmos stack** (slam_toolbox, Nav2, RL at full speed,
 supervisor, Cosmos, frontiers), each layer in its own tmux window:
 
 | Command | Does |
 |---|---|
 | `./launch.sh` | starts every layer in order, waiting for each, then attaches |
-| `./launch.sh --record` | also records a bag to `datasets/cosmos_runs/` |
-| `./launch.sh --rviz` | also opens slam_toolbox's RViz |
+| `./launch.sh --record` | also records a bag, raw depth included, to `datasets/cosmos_runs/` |
+| `./launch.sh --rviz` | also opens Nav2's RViz |
 | `./launch.sh stop` | Ctrl+C to each layer, last first, then stops the Cosmos container |
 
 `Ctrl+b` then a window number shows a layer; `Ctrl+b d` detaches. Goals go in
