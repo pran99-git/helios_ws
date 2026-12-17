@@ -98,7 +98,7 @@ class RlBridgeNode(Node):
         self.declare_parameter("goal_tolerance", 0.25)  # m
         self.declare_parameter("replan_period", 1.0)  # s
         self.declare_parameter("route_deviation", 1.0)  # m before replanning early
-        self.declare_parameter("planner_timeout", 5.0)  # s to wait for the server
+        self.declare_parameter("planner_timeout", 5.0)  # s, for the server and a route
         # Wait after a refused route before asking again, doubling each time.
         # The tick runs at the control rate, so retrying on every tick asks
         # the planner 21 times a second for a route it has already refused.
@@ -129,6 +129,7 @@ class RlBridgeNode(Node):
         self._planner_id = text("planner_id")
         self._goal_tolerance = flt("goal_tolerance")
         self._replan_period = flt("replan_period")
+        self._planner_timeout = flt("planner_timeout")
         self._deviation = flt("route_deviation")
         self._sensor_timeout = flt("sensor_timeout")
         self._speed_scale = flt("speed_scale")
@@ -168,6 +169,8 @@ class RlBridgeNode(Node):
         self._route_length = 0.0
         self._route_at: float | None = None
         self._planning = False
+        self._planning_for: PoseStamped | None = None
+        self._planning_at = 0.0
         # Cleared whenever the planner answers, so a healthy replan is gated
         # only by replan_period and never by a backoff.
         self._backoff = Backoff(flt("planner_retry_min"), flt("planner_retry_max"))
@@ -355,9 +358,13 @@ class RlBridgeNode(Node):
         self.get_logger().warn(f"{note}; asking again in {self._backoff.wait:.1f} s")
 
     def _request_route(self) -> None:
-        if self._goal is None or self._planning:
+        if self._goal is None:
             return
         now = self._now()
+        # A request unanswered past planner_timeout is lost, for example to a
+        # planner_server restart, and would otherwise block every replan.
+        if self._planning and now - self._planning_at < self._planner_timeout:
+            return
         if not self._backoff.ready(now):
             self._note = f"planner backoff, {self._backoff.remaining(now):.1f} s left"
             return
@@ -365,6 +372,8 @@ class RlBridgeNode(Node):
             self._status = "planner unavailable"
             return
         self._planning = True
+        self._planning_for = self._goal
+        self._planning_at = now
         request = ComputePathToPose.Goal()
         request.goal = self._goal
         request.planner_id = self._planner_id
@@ -381,6 +390,12 @@ class RlBridgeNode(Node):
         handle.get_result_async().add_done_callback(self._on_route_result)
 
     def _on_route_result(self, future) -> None:
+        if self._planning_for is not self._goal:
+            # Planned for a goal since replaced or cancelled: ask for the
+            # current one instead of following the old route.
+            self._planning = False
+            self._request_route()
+            return
         result = future.result().result
         if result.error_code != ComputePathToPose.Result.NONE:
             self._planner_failed(

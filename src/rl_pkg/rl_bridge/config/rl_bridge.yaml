@@ -47,7 +47,7 @@ rl_bridge:
     goal_tolerance: 0.25              # m, looser than Nav2's
     replan_period: 1.0                # s between routes
     route_deviation: 1.0              # m off route before replanning early
-    planner_timeout: 5.0              # s to wait for planner_server at startup
+    planner_timeout: 5.0              # s to wait for planner_server at startup, and for each route
 
     # After a refused route, wait before asking again, doubling each failure.
     # The tick runs at control_rate, so retrying every tick asks the planner
