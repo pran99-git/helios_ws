@@ -108,7 +108,9 @@ if ! nvpmodel -q 2>/dev/null | grep 50W >/dev/null; then
 fi
 
 # shellcheck disable=SC1091
+set +u   # ROS setup scripts read unset variables
 source "$WS/install/setup.bash"
+set -u
 ros2 daemon start >/dev/null 2>&1 || true
 
 tmux new-session -d -s "$SESSION" -n shell
