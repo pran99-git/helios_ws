@@ -105,6 +105,9 @@ if(BUILD_TESTING)
   ament_add_pytest_test(exploration_tests exploration/test
     ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/exploration
   )
+  ament_add_pytest_test(localization_tests localization/test
+    ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/localization
+  )
 endif()
 
 ament_package()

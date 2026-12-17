@@ -117,6 +117,7 @@ localization/
   amcl_recovery.py                The maths. Costmap ray casting, heading
                                   choice, convergence test. No ROS.
   amcl_recovery_node.py           Thin ROS adapter around it.
+  test/                           10 tests over the recovery maths.
 CMakeLists.txt                    Installs launch/, config/, rviz/ and the
                                   Python files; not maps/, not scripts/.
 package.xml                       Metadata and dependencies.
