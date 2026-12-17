@@ -132,7 +132,11 @@ class WheelOdometryNode(Node):
             )
             return
 
-        now = self.get_clock().now()
+        # The driver's read time, not arrival: delivery jitter would otherwise
+        # turn into speed spikes. A zero stamp falls back to arrival.
+        now = Time.from_msg(msg.header.stamp)
+        if now.nanoseconds == 0:
+            now = self.get_clock().now()
 
         # First good reading only seeds the previous state; there is no
         # displacement to integrate yet.
