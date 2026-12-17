@@ -72,6 +72,8 @@ silently ignored: no error, no warning, no effect.
 
 Header, `child_frame_id`, pose, pose covariance and the twist *values* pass
 through untouched. Only `twist.covariance` is replaced.
+Messages faster than `max_speed` (1.0 m/s) are dropped: they are VIO glitches,
+and the EKF's loose rejection threshold would otherwise accept them.
 
 The **pose** covariance is deliberately left alone: the SDK populates it with
 real, live-varying data, and `ekf.yaml` does not fuse the pose anyway.

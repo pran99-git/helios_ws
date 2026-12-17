@@ -44,11 +44,14 @@ WHAT IT DOES
 Subscribes to the wrapper's odometry, replaces `twist.covariance` with the
 diagonal from config/zed_odom_covariance.yaml, republishes. Everything else --
 header, child_frame_id, pose, pose covariance, twist values -- is passed
-through untouched.
+through untouched. Messages faster than `max_speed` are VIO glitches and are
+dropped.
 
 The POSE covariance is deliberately NOT overwritten: the SDK populates it with
 real, live-varying data, and ekf.yaml does not fuse the pose anyway.
 """
+
+import math
 
 import rclpy
 from nav_msgs.msg import Odometry
@@ -77,10 +80,13 @@ class ZedOdomCovariance(Node):
         self.declare_parameter(
             "twist_covariance_diagonal", [0.02, 0.02, 1.0e6, 1.0e6, 1.0e6, 0.01]
         )
+        self.declare_parameter("max_speed", 1.0)  # m/s
 
         in_topic = self.get_parameter("input_topic").value
         out_topic = self.get_parameter("output_topic").value
         self.twist_cov = list(self.get_parameter("twist_covariance_diagonal").value)
+        self.max_speed = float(self.get_parameter("max_speed").value)
+        self.dropped = 0
 
         if len(self.twist_cov) != 6:
             raise RuntimeError(
@@ -140,6 +146,17 @@ class ZedOdomCovariance(Node):
                 "provides its own. This node is overriding it with config "
                 "values. Re-evaluate whether it is still needed."
             )
+
+        # VIO glitches report tens of m/s on a rover capped well below 1 m/s.
+        # The EKF's rejection threshold is loose on purpose, so drop them here.
+        speed = math.hypot(msg.twist.twist.linear.x, msg.twist.twist.linear.y)
+        if not speed <= self.max_speed:
+            self.dropped += 1
+            self.get_logger().warn(
+                f"dropped ZED odometry at {speed:.2f} m/s ({self.dropped} so far)",
+                throttle_duration_sec=2.0,
+            )
+            return
 
         # Replace outright rather than merging: setting only the diagonal would
         # leave any upstream off-diagonal terms mixed in with our numbers.

@@ -41,3 +41,7 @@ zed_odom_covariance:
     # the original bug. Refine them from a moving run instead, or by pushing the
     # rover a measured distance and comparing integrated velocity against tape.
     twist_covariance_diagonal: [0.02, 0.02, 1.0e+6, 1.0e+6, 1.0e+6, 0.01]
+
+    # Messages faster than this are VIO glitches and are dropped. The rover is
+    # capped at 0.40 m/s; the bags show glitches above 30 m/s.
+    max_speed: 1.0                 # m/s, horizontal linear speed
