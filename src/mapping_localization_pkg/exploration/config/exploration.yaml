@@ -42,7 +42,7 @@ goal_selector:
     status_topic: "/exploration/selector_status"
 
     # /mission/goal_pose goes through rl_supervisor: the RL policy, else Nav2.
-    # /goal_pose goes to Nav2's bt_navigator directly.
+    # Not /goal_pose: Nav2 does not read the NaN cancel this node sends.
     goal_topic: "/mission/goal_pose"
     start_enabled: true         # false waits for /exploration/enable
 

@@ -9,6 +9,7 @@ RL policy and frontier exploration. Start sim.launch.py first.
     navigation     nav:=true         navigation_pkg navigation.launch.py
     RL policy      rl:=true          rl_bridge rl_bridge.launch.py
     exploration    explore:=true     mapping_localization_pkg exploration.launch.py
+                                     + rl_supervisor rl_supervisor.launch.py
     joystick       joy:=true         low_level_control_pkg joy_teleop.launch.py
 
 Combinations the stack cannot run are refused at launch, not discovered on
@@ -148,13 +149,14 @@ def _layers(context: LaunchContext) -> list[IncludeLaunchDescription]:
             )
         )
     if explore:
-        # Exploration's own default sends goals to rl_supervisor, which this
-        # file does not start, so they go to Nav2's bt_navigator directly.
+        # Exploration sends goals and its cancels to rl_supervisor, which
+        # drives with Nav2 here since rl:=true is refused alongside it.
+        layers.append(_include("rl_supervisor", "launch/rl_supervisor.launch.py", {}))
         layers.append(
             _include(
                 "mapping_localization_pkg",
                 "exploration/launch/exploration.launch.py",
-                {"goal_topic": "/goal_pose"},
+                {},
             )
         )
     if joy:

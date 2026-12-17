@@ -1044,7 +1044,7 @@ ros2 topic pub -t 4 -r 2 /exploration/enable std_msgs/Bool "{data: false}"
 
 | Argument | Default | Effect |
 |---|---|---|
-| `goal_topic` | `/mission/goal_pose` | Goes through `rl_supervisor`; `/goal_pose` drives with Nav2 alone |
+| `goal_topic` | `/mission/goal_pose` | Goes through `rl_supervisor`. Not `/goal_pose`: Nav2 ignores the selector's cancel |
 | `selector` | `true` | `false` runs the detector alone, so `cosmos_bridge` chooses among the frontiers while it searches for a named target |
 | `start_enabled` | `true` | `false` waits for `/exploration/enable` |
 

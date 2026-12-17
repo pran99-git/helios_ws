@@ -8,8 +8,8 @@ Consumes:  /exploration/frontiers        geometry_msgs/PoseArray, map frame
 Produces:  /mission/goal_pose            geometry_msgs/PoseStamped
            /exploration/selector_status  std_msgs/String
 
-The goal topic is a parameter. `/mission/goal_pose` goes through rl_supervisor,
-which picks the RL policy or Nav2; `/goal_pose` goes to Nav2 directly.
+Goals go through rl_supervisor, which picks the RL policy or Nav2. Not straight
+to Nav2's `/goal_pose`: Nav2 does not read the NaN cancel sentinel.
 
 Commits to a frontier and stays with it: re-choosing every cycle would make the
 rover oscillate between two equally good openings and never reach either. The
@@ -58,8 +58,8 @@ class GoalSelectorNode(Node):
         self.declare_parameter("edges_topic", "/exploration/frontier_edges")
         self.declare_parameter("enable_topic", "/exploration/enable")
         self.declare_parameter("status_topic", "/exploration/selector_status")
-        # /mission/goal_pose goes through rl_supervisor; /goal_pose goes to
-        # Nav2 directly.
+        # Must be read by rl_supervisor or rl_bridge: only they treat the NaN
+        # sentinel as a cancel. Nav2's /goal_pose would take it as a goal.
         self.declare_parameter("goal_topic", "/mission/goal_pose")
         self.declare_parameter("start_enabled", True)
         self.declare_parameter("select_period", 1.0)  # s

@@ -24,7 +24,8 @@ frontier is mapped away, or an attempt times out. Re-choosing every cycle would
 make the rover oscillate between two equally good openings forever.
 
 rl_supervisor drives with the RL policy if rl_bridge is running and with Nav2
-otherwise. goal_topic:=/goal_pose skips step 5 and drives with Nav2 alone.
+otherwise. Do not point goal_topic at /goal_pose: Nav2 does not read the NaN
+cancel the selector sends, so a cancelled attempt would keep driving.
 
 Pause and resume a run without restarting anything:
     ros2 topic pub --once /exploration/enable std_msgs/Bool "{data: false}"
@@ -32,7 +33,7 @@ Pause and resume a run without restarting anything:
 selector:=false starts the detector alone, for cosmos_bridge, which then
 chooses among the frontiers itself while it searches for a named target.
 
-Toggle with: start_enabled:=false goal_topic:=/goal_pose selector:=false
+Toggle with: start_enabled:=false selector:=false
 """
 
 import os
@@ -65,8 +66,8 @@ def generate_launch_description() -> LaunchDescription:
             "goal_topic",
             default_value="/mission/goal_pose",
             description=(
-                "Where selected goals go. /mission/goal_pose goes through "
-                "rl_supervisor; /goal_pose goes to Nav2's bt_navigator directly"
+                "Where selected goals go. Must be read by rl_supervisor or "
+                "rl_bridge, which understand the NaN cancel; Nav2 does not"
             ),
         ),
         DeclareLaunchArgument(

@@ -163,7 +163,7 @@ ros2 launch sim_pkg stack.launch.py rviz:=true          # T2: slam_toolbox + Nav
 | `map` | `maps/helios_lab.yaml` | a map `.yaml` | AMCL's map |
 | `nav` | `true` | | Nav2 |
 | `rl` | `false` | | RL policy (`policy`, `speed_scale` 0.6) |
-| `explore` | `false` | | Frontier exploration (needs `slam_toolbox`) |
+| `explore` | `false` | | Frontier exploration and `rl_supervisor` (needs `slam_toolbox`) |
 | `joy` | `false` | | Gamepad teleop |
 | `rviz` | `false` | | RViz |
 

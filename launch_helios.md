@@ -453,7 +453,7 @@ ros2 launch mapping_localization_pkg exploration.launch.py
 
 | Argument | Default | Effect |
 |---|---|---|
-| `goal_topic` | `/mission/goal_pose` | `/goal_pose` drives with Nav2 alone, no supervisor needed |
+| `goal_topic` | `/mission/goal_pose` | Not `/goal_pose`: Nav2 ignores the selector's cancel |
 | `start_enabled` | `true` | `false` waits for `/exploration/enable` |
 | `params_file` | the package's `exploration.yaml` | Alternative parameter set |
 

@@ -28,6 +28,7 @@
   <exec_depend>sensor_fusion</exec_depend>
   <exec_depend>mapping_localization_pkg</exec_depend>
   <exec_depend>navigation_pkg</exec_depend>
+  <exec_depend>rl_supervisor</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
 
