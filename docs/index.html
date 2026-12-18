@@ -75,15 +75,41 @@
   .top nav a:hover { color: var(--signal); }
   @media (max-width: 640px) { .top nav .opt { display: none; } .top nav ul { gap: 4px 18px; } }
 
-  /* ---------- Hero: the costmap, and a console to send it goals ---------- */
-  .hero { padding-bottom: clamp(64px, 9vw, 120px); }
+  /* ---------- Intro: the rover itself ---------- */
+  .opening { padding-block: clamp(20px, 4vw, 48px) clamp(80px, 10vw, 136px); }
+  .intro-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-areas: "head film" "rest film"; grid-template-rows: auto 1fr; gap: 0 clamp(40px, 6vw, 88px); align-items: start; }
+  .intro-head { grid-area: head; padding-top: clamp(24px, 5vw, 72px); }
+  .intro-film { grid-area: film; margin: 20px 0 0; }
+  .intro-rest { grid-area: rest; }
+  .opening h1 { font-size: clamp(5.5rem, 14.5vw, 12.5rem); line-height: 0.8; letter-spacing: -0.02em; max-width: none; }
+  .tagline { font: 700 clamp(1.75rem, 3.1vw, 2.625rem)/1.06 var(--display); margin-top: 22px; max-width: 20ch; }
+  .opening .lead-2 { margin-top: 26px; font-size: 1.125rem; }
+  .intro-film video { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 14px; background: #12111D; box-shadow: var(--halo); }
+  .intro-film figcaption { margin-top: 30px; color: var(--ink-2); font-size: 0.9375rem; }
+  @media (max-width: 900px) {
+    .intro-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "film" "rest"; }
+    .intro-film { margin: 36px 0 8px; max-width: 460px; }
+    .intro-film figcaption { margin-top: 24px; }
+  }
+  @media (max-width: 480px) { .intro-film video { box-shadow: 0 0 0 3px var(--cyan), 0 0 0 7px var(--magenta), 0 0 0 12px rgba(107, 77, 228, .5); } }
+
+  /* ---------- Try it: the costmap, and a console to send it goals ---------- */
+  .demo { margin-top: 8px; }
   .map-frame { position: relative; border-block: 1px solid var(--rule); }
-  #costmap { width: 100%; height: clamp(260px, 50vh, 560px); cursor: crosshair; touch-action: manipulation; }
-  .hero-under { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-areas: "copy side" "copy facts"; grid-template-rows: auto 1fr; gap: 0 72px; align-items: start; }
-  .hero-copy { grid-area: copy; } .side { grid-area: side; } .hero-under > .facts { grid-area: facts; }
-  .hero-copy { padding-top: clamp(32px, 4.5vw, 56px); }
-  .lead { font-size: clamp(1.1875rem, 1.7vw, 1.375rem); line-height: 1.5; margin-top: 26px; max-width: 44ch; }
-  .lead-2 { margin-top: 14px; color: var(--ink-2); max-width: 54ch; }
+  #costmap { width: 100%; height: clamp(240px, 46vh, 500px); cursor: crosshair; touch-action: manipulation; }
+  .demo-under { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-areas: "copy side"; gap: 0 72px; align-items: start; }
+  .demo-copy { grid-area: copy; padding-top: 36px; }
+  .demo-copy h3 { font-size: clamp(2rem, 3.4vw, 2.75rem); font-weight: 800; line-height: 0.95; }
+  .demo-copy p { color: var(--ink-2); margin-top: 12px; max-width: 46ch; font-size: 1.0625rem; }
+  .side { grid-area: side; }
+  .steps { list-style: none; counter-reset: st; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; margin: clamp(64px, 8vw, 104px) 0 0; padding: 0; }
+  .steps li { counter-increment: st; border-top: 2px solid var(--ink); padding-top: 16px; }
+  .steps li::before { content: counter(st); display: block; font: 800 2.75rem/1 var(--display); color: var(--footprint); margin-bottom: 12px; }
+  .steps b { display: block; font: 700 1.5rem/1.1 var(--display); }
+  .steps span { display: block; margin-top: 8px; color: var(--ink-2); font-size: 1rem; }
+  .sub-h { font-size: clamp(2.25rem, 4.2vw, 3.5rem); font-weight: 800; line-height: 0.95; margin: clamp(72px, 9vw, 112px) 0 28px; }
+  @media (max-width: 900px) { .steps { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  @media (max-width: 520px) { .steps { grid-template-columns: minmax(0, 1fr); gap: 22px; } }
   .actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 32px; }
   .btn { display: inline-flex; align-items: center; gap: 10px; min-height: 50px; padding: 10px 22px; border-radius: 6px; font: 600 1.0625rem/1 var(--text); text-decoration: none; border: 2px solid transparent; cursor: pointer; transition: box-shadow .15s; }
   .btn-primary { background: var(--footprint); border-color: var(--footprint); color: var(--wall); }
@@ -91,7 +117,7 @@
   .btn-quiet { background: transparent; color: var(--ink); border-color: var(--ink); }
   .btn-quiet:hover { color: var(--ink); background: var(--raised); }
   .btn svg { width: 18px; height: 18px; flex: none; }
-  .facts { margin: 44px 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 9px 20px; font-size: 1rem; }
+  .facts { margin: 40px 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 9px 20px; font-size: 1rem; }
   .facts dt { color: var(--ink-2); }
   .facts dd { margin: 0; }
 
@@ -118,7 +144,7 @@
   .console[data-state=reached] #map-hint::before { background: var(--path); }
   .console[data-state=reached] #map-hint { color: var(--path); }
   .console[data-state=error] #map-hint::before { background: var(--laser); }
-  @media (max-width: 900px) { .hero-under { grid-template-columns: minmax(0, 1fr); grid-template-areas: "side" "copy" "facts"; grid-template-rows: auto; } .console { margin-top: -36px; } .hero-copy { padding-top: 40px; } }
+  @media (max-width: 900px) { .demo-under { grid-template-columns: minmax(0, 1fr); grid-template-areas: "side" "copy"; } .console { margin-top: -36px; } .demo-copy { padding-top: 28px; } }
   @media (max-width: 480px) { .console { padding: 18px 16px 16px; box-shadow: 0 0 0 3px var(--cyan), 0 0 0 7px var(--magenta), 0 0 0 12px rgba(107, 77, 228, .5); } .console-field span { display: none; } .console button[type=submit] { padding: 0 16px; } }
 
   /* ---------- Reels ---------- */
@@ -314,7 +340,7 @@
   }
 
   /* ---------- Specifications ---------- */
-  .figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin-bottom: clamp(48px, 6vw, 72px); }
+  .figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin-top: clamp(56px, 7vw, 88px); }
   .figures div { border-top: 2px solid var(--ink); padding-top: 14px; }
   .figures b { display: block; font: 800 clamp(2.75rem, 5.4vw, 4.5rem)/0.95 var(--display); letter-spacing: -0.01em; }
   .figures span { display: block; margin-top: 8px; color: var(--ink-2); font-size: 1rem; }
@@ -344,28 +370,32 @@
   <a class="wordmark" href="#">Helios</a>
   <nav aria-label="Sections">
     <ul>
-      <li class="opt"><a href="#product">Product</a></li>
-      <li><a href="#goals">Text goals</a></li>
-      <li><a href="#runs">Runs</a></li>
-      <li class="opt"><a href="#architecture">Architecture</a></li>
+      <li><a href="#product">Meet Helios</a></li>
+      <li><a href="#goals">Videos</a></li>
+      <li class="opt"><a href="#architecture">Stack</a></li>
       <li><a href="https://github.com/pran99-git/helios_ws" target="_blank" rel="noopener">GitHub</a></li>
     </ul>
   </nav>
 </header>
 
 <main>
-  <section class="hero" aria-labelledby="hero-h">
-    <div class="map-frame">
-      <canvas id="costmap" tabindex="0" role="img"
-        aria-label="The word Helios drawn as obstacles on a Nav2 costmap. A top-down model of the rover, inside its yellow footprint, follows a green planned path to a goal. Type a goal such as go to the O, or click the map, to send it somewhere new."></canvas>
-    </div>
-    <div class="wrap hero-under">
-      <div class="hero-copy">
-        <h1 id="hero-h">An indoor rover that drives to what you name</h1>
-        <p class="lead">Helios maps a room as it drives, works out where it is, and goes to a goal you click or type in plain words.</p>
+  <section class="opening" aria-labelledby="intro-h">
+    <div class="wrap intro-grid">
+      <div class="intro-head">
+        <h1 id="intro-h">Helios</h1>
+        <p class="tagline">An indoor rover that maps a room, works out where it is, and drives to what you name.</p>
+      </div>
+      <figure class="intro-film">
+        <video autoplay muted loop playsinline preload="auto" poster="assets/posters/helios_intro.jpg"
+          aria-label="Helios driving itself across the lab: past a close-up of its mecanum wheels to a bike helmet, then down an aisle to a red chair.">
+          <source src="media/helios_intro.mp4" type="video/mp4">
+        </video>
+        <figcaption>Driving itself to goals typed in plain words.</figcaption>
+      </figure>
+      <div class="intro-rest">
         <p class="lead-2">A 2D laser and a stereo camera keep it clear of things that were never in the map, and a remote controller can take over by teleop at any moment. Everything runs on one onboard computer.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="#reel">
+          <a class="btn btn-primary" href="#goals">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>
             Watch it drive
           </a>
@@ -374,25 +404,8 @@
             View the code
           </a>
         </div>
-      </div>
-      <div class="side">
-        <form class="console" id="console" data-state="ready" autocomplete="off">
-          <div class="console-head"><label for="goal-input">Tell it where to go</label><output id="map-dist" aria-label="Distance remaining"></output></div>
-          <div class="console-row">
-            <div class="console-field"><span aria-hidden="true">send_goal</span><input id="goal-input" name="goal" type="text" spellcheck="false" autocapitalize="off" placeholder="go to the O" enterkeyhint="send"></div>
-            <button type="submit">Send</button>
-          </div>
-          <div class="chips" aria-label="Example goals">
-            <button type="button" data-cmd="go to the H">go to the H</button>
-            <button type="button" data-cmd="go to the S">go to the S</button>
-            <button type="button" data-cmd="go to the L">go to the L</button>
-            <button type="button" data-cmd="go home">go home</button>
-          </div>
-          <p id="map-hint" aria-live="polite">The letters are obstacles. Type a goal, pick one above, or click open floor.</p>
-        </form>
-      </div>
-      <dl class="facts">
-        <dt>Built by</dt><dd>Pranav Upadhyay, M.S. Embedded and Cyber-Physical Systems, UC Irvine</dd>
+        <dl class="facts">
+        <dt>Built by</dt><dd>Pranav Upadhyay</dd>
         <dt>Computer</dt><dd>NVIDIA Jetson AGX Orin</dd>
         <dt>Middleware</dt><dd>ROS 2 Jazzy</dd>
         <dt>Sensors</dt><dd>Hokuyo UST-10LX laser, ZED 2i stereo camera</dd>
@@ -401,29 +414,11 @@
         <dt>Goals</dt><dd>Typed in plain words; Cosmos3-Edge finds the target</dd>
         <dt>Driving</dt><dd>RL policy first; Nav2 with Smac planner and MPPI as fallback</dd>
       </dl>
+      </div>
     </div>
   </section>
 
-  <section id="goals" class="band band-dark reel" aria-labelledby="goals-h">
-  <div class="wrap">
-    <div class="sec-head">
-      <h2 id="goals-h">Tell it where to go</h2>
-      <p class="intro">Type a target in plain words. Cosmos3-Edge, a vision-language model running on the rover, finds it in the camera; the rover puts it on the map and drives there, building the map as it goes.</p>
-    </div>
-    <div class="reel-grid">
-      <video id="goals-reel" controls playsinline preload="none" poster="assets/posters/helios_text_goals.jpg">
-      <source src="media/helios_text_goals.mp4" type="video/mp4">
-      <a href="media/helios_text_goals.mp4">Download the text-goal reel (MP4)</a>
-    </video>
-      <ol class="cmds" id="cmds" aria-label="Jump to a run in the reel"></ol>
-    </div>
-    
-    <div class="chapters goals-runs" id="goal-chapters"></div>
-    <p class="note" id="goals-note">Hover a run for a sped-up preview. Open it for the full video.</p>
-  </div>
-  </section>
-
-  <section id="product" class="band band-light" aria-labelledby="product-h">
+  <section id="product" class="band band-dark" aria-labelledby="product-h">
   <div class="wrap">
     <div class="sec-head">
       <h2 id="product-h">Meet Helios</h2>
@@ -449,38 +444,75 @@
         <li><b>Lynxmotion A4WD3 chassis</b><span>Four 12 V gearmotors, driven by two RoboClaw controllers.</span></li>
       </ol>
     </div>
+    <div class="figures">
+      <div><b>0.40 m/s</b><span>top speed, forward or sideways</span></div>
+      <div><b>1000</b><span>trajectories scored by MPPI, 20 times a second</span></div>
+      <div><b>5 cm</b><span>map cells, with loop closure</span></div>
+      <div><b>1</b><span>onboard computer, a Jetson AGX Orin</span></div>
+    </div>
     <div class="caps">
       <div><h3>Autonomous from day one</h3><p>Builds a map as it drives, knows where it is, and explores a room on its own.</p><p class="edge"><b>Edge:</b> skips months of setup</p></div>
       <div><h3>Goals in plain language</h3><p>Type “go to the red chair” and it finds the chair in its camera and drives there. The AI model runs on the robot.</p><p class="edge"><b>Edge:</b> no cloud, no extra PC</p></div>
       <div><h3>Moves in any direction</h3><p>Mecanum wheels slide sideways and turn on the spot.</p><p class="edge"><b>Edge:</b> built for tight spaces</p></div>
       <div><h3>Open and upgradeable</h3><p>Built on ROS 2, the software most robotics labs already use; parts are swappable.</p><p class="edge"><b>Edge:</b> easy for labs to adopt</p></div>
     </div>
-    <div class="floor">
-      <div class="floor-head">
-        <h3>Built and tested</h3>
-        <p>Three runs filmed from the floor. Nobody is steering.</p>
+    
+  </div>
+  </section>
+
+  <section id="goals" class="band band-light reel" aria-labelledby="goals-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="goals-h">Tell it where to go</h2>
+      <p class="intro">Type a target in plain words. Cosmos3-Edge, a vision-language model running on the rover, finds it in the camera; the rover puts it on the map and drives there, building the map as it goes.</p>
+    </div>
+  </div>
+  <div class="demo">
+    <div class="map-frame">
+      <canvas id="costmap" tabindex="0" role="img"
+        aria-label="The word Helios drawn as obstacles on a Nav2 costmap. A top-down model of the rover, inside its yellow footprint, follows a green planned path to a goal. Type a goal such as go to the O, or click the map, to send it somewhere new."></canvas>
+    </div>
+    <div class="wrap demo-under">
+      <div class="demo-copy">
+        <h3>Try it here</h3>
+        <p>The word Helios is drawn as obstacles on a costmap, the same kind of map the rover plans on. Send the little rover to a letter, or click open floor.</p>
       </div>
-      <div class="floor-clips">
-        <figure>
-          <video controls muted loop playsinline preload="metadata" poster="assets/posters/floor_across_the_lab.jpg" aria-label="Helios driving down the length of the lab and stopping">
-            <source src="media/floor_across_the_lab.mp4" type="video/mp4">
-          </video>
-          <figcaption>Crosses the lab end to end <span>2× speed</span></figcaption>
-        </figure>
-        <figure>
-          <video controls muted loop playsinline preload="metadata" poster="assets/posters/floor_past_people_and_desks.jpg" aria-label="Helios finding its way past people, desks and a recycling bin">
-            <source src="media/floor_past_people_and_desks.mp4" type="video/mp4">
-          </video>
-          <figcaption>Weaves past people and desks <span>2× speed</span></figcaption>
-        </figure>
-        <figure>
-          <video controls muted loop playsinline preload="metadata" poster="assets/posters/floor_tight_corner.jpg" aria-label="Helios turning on the spot to get out of a tight corner">
-            <source src="media/floor_tight_corner.mp4" type="video/mp4">
-          </video>
-          <figcaption>Turns in a tight corner <span>1.5× speed</span></figcaption>
-        </figure>
+      <div class="side">
+        <form class="console" id="console" data-state="ready" autocomplete="off">
+          <div class="console-head"><label for="goal-input">Tell it where to go</label><output id="map-dist" aria-label="Distance remaining"></output></div>
+          <div class="console-row">
+            <div class="console-field"><span aria-hidden="true">send_goal</span><input id="goal-input" name="goal" type="text" spellcheck="false" autocapitalize="off" placeholder="go to the O" enterkeyhint="send"></div>
+            <button type="submit">Send</button>
+          </div>
+          <div class="chips" aria-label="Example goals">
+            <button type="button" data-cmd="go to the H">go to the H</button>
+            <button type="button" data-cmd="go to the S">go to the S</button>
+            <button type="button" data-cmd="go to the L">go to the L</button>
+            <button type="button" data-cmd="go home">go home</button>
+          </div>
+          <p id="map-hint" aria-live="polite">The letters are obstacles. Type a goal, pick one above, or click open floor.</p>
+        </form>
       </div>
     </div>
+  </div>
+  <div class="wrap">
+    <ol class="steps" aria-label="How a typed goal becomes a drive">
+      <li><b>You type it</b><span>“go to the red chair”, in a terminal on the rover.</span></li>
+      <li><b>Cosmos3-Edge finds it</b><span>A vision-language model on the Jetson points at the target in the camera frame.</span></li>
+      <li><b>It goes on the map</b><span>cosmos_bridge turns that point into a map goal, using depth and the rover’s pose.</span></li>
+      <li><b>It drives there</b><span>The RL policy drives first; Nav2 takes the same goal if the policy fails.</span></li>
+    </ol>
+    <h3 class="sub-h">On the real rover</h3>
+    <div class="reel-grid">
+      <video id="goals-reel" controls playsinline preload="none" poster="assets/posters/helios_text_goals.jpg">
+      <source src="media/helios_text_goals.mp4" type="video/mp4">
+      <a href="media/helios_text_goals.mp4">Download the text-goal reel (MP4)</a>
+    </video>
+      <ol class="cmds" id="cmds" aria-label="Jump to a run in the reel"></ol>
+    </div>
+    
+    <div class="chapters goals-runs" id="goal-chapters"></div>
+    <p class="note" id="goals-note">Hover a run for a sped-up preview. Open it for the full video.</p>
   </div>
   </section>
 
@@ -512,63 +544,36 @@
     </div>
     <div class="chapters" id="chapters"></div>
     <p class="note" id="runs-note">Hover a run for a sped-up preview. Open it for the full video.</p>
-  </div>
-  </section>
-
-  <section id="specs" class="band band-light" aria-labelledby="specs-h">
-  <div class="wrap">
-    <div class="sec-head">
-      <h2 id="specs-h">Specifications</h2>
-      <p class="intro">Mecanum wheels have free-spinning rollers set at an angle, so driving the four wheels at different speeds moves the rover sideways as well as forward and around, without turning first.</p>
-    </div>
-    <div class="figures">
-      <div><b>0.40 m/s</b><span>top speed, forward or sideways</span></div>
-      <div><b>1000</b><span>trajectories scored by MPPI, 20 times a second</span></div>
-      <div><b>5 cm</b><span>map cells, with loop closure</span></div>
-      <div><b>1</b><span>onboard computer, a Jetson AGX Orin</span></div>
-    </div>
-    <div class="specs">
-      <div>
-        <h3>Platform</h3>
-        <dl>
-          <div><dt>Chassis</dt><dd>Lynxmotion A4WD3, four mecanum wheels</dd></div>
-          <div><dt>Drive</dt><dd>152 mm wheels, 12 V motors, 51:1 gearboxes</dd></div>
-          <div><dt>Footprint</dt><dd>0.38 × 0.38 m</dd></div>
-          <div><dt>Top speed</dt><dd>0.40 m/s forward or sideways, 0.8 rad/s turning</dd></div>
-          <div><dt>Computer</dt><dd>NVIDIA Jetson AGX Orin, nothing off board</dd></div>
-          <div><dt>Power</dt><dd>3S LiPo, 11.1 V</dd></div>
-          <div><dt>Manual control</dt><dd>8BitDo SN30 Pro gamepad over Bluetooth</dd></div>
-        </dl>
+    <div class="floor">
+      <div class="floor-head">
+        <h3>Built and tested</h3>
+        <p>Three runs filmed from the floor. Nobody is steering.</p>
       </div>
-      <div>
-        <h3>Sensing</h3>
-        <dl>
-          <div><dt>Laser scanner</dt><dd>Hokuyo UST-10LX, 270° out to 10 m, Ethernet</dd></div>
-          <div><dt>Stereo camera</dt><dd>Stereolabs ZED 2i with IMU, 30 Hz, USB 3</dd></div>
-          <div><dt>Depth cloud</dt><dd>10 Hz, obstacles from 36 mm off the floor</dd></div>
-          <div><dt>Wheel encoders</dt><dd>2448 counts per wheel turn, read at 30 Hz</dd></div>
-          <div><dt>Motor controllers</dt><dd>2 × RoboClaw over USB serial, each with its own deadman</dd></div>
-        </dl>
-      </div>
-      <div>
-        <h3>Autonomy</h3>
-        <dl>
-          <div><dt>Middleware</dt><dd>ROS 2 Jazzy, Nav2</dd></div>
-          <div><dt>State estimate</dt><dd>EKF at 30 Hz from wheels and visual-inertial odometry</dd></div>
-          <div><dt>Mapping</dt><dd>5 cm 2D grid with loop closure; 3D maps with RTAB-Map</dd></div>
-          <div><dt>Localization</dt><dd>AMCL, 500 to 5000 particles, recovers on its own</dd></div>
-          <div><dt>Planning and control</dt><dd>Smac 2D planner; MPPI, 1000 trajectories at 20 Hz</dd></div>
-          <div><dt>Obstacle safety</dt><dd>Nav2 collision monitor on laser, depth cloud and ZED person detection</dd></div>
-          <div><dt>Learned control</dt><dd>RL policy trained in MuJoCo drives first, with Nav2 as fallback (in testing)</dd></div>
-          <div><dt>Language goals</dt><dd>Cosmos3-Edge on the Orin; typed goals tested on the rover, photo and voice goals in testing</dd></div>
-          <div><dt>Exploration</dt><dd>Frontier detection on the live map</dd></div>
-        </dl>
+      <div class="floor-clips">
+        <figure>
+          <video controls muted loop playsinline preload="metadata" poster="assets/posters/floor_across_the_lab.jpg" aria-label="Helios driving down the length of the lab and stopping">
+            <source src="media/floor_across_the_lab.mp4" type="video/mp4">
+          </video>
+          <figcaption>Crosses the lab end to end <span>2× speed</span></figcaption>
+        </figure>
+        <figure>
+          <video controls muted loop playsinline preload="metadata" poster="assets/posters/floor_past_people_and_desks.jpg" aria-label="Helios finding its way past people, desks and a recycling bin">
+            <source src="media/floor_past_people_and_desks.mp4" type="video/mp4">
+          </video>
+          <figcaption>Weaves past people and desks <span>2× speed</span></figcaption>
+        </figure>
+        <figure>
+          <video controls muted loop playsinline preload="metadata" poster="assets/posters/floor_tight_corner.jpg" aria-label="Helios turning on the spot to get out of a tight corner">
+            <source src="media/floor_tight_corner.mp4" type="video/mp4">
+          </video>
+          <figcaption>Turns in a tight corner <span>1.5× speed</span></figcaption>
+        </figure>
       </div>
     </div>
   </div>
   </section>
 
-  <section id="architecture" class="band band-dark" aria-labelledby="arch-h">
+  <section id="architecture" class="band band-light" aria-labelledby="arch-h">
   <div class="wrap">
     <div class="sec-head">
       <h2 id="arch-h">How the stack fits together</h2>
@@ -1248,6 +1253,53 @@
   </div>
   </section>
 
+  <section id="specs" class="band band-dark" aria-labelledby="specs-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="specs-h">Specifications</h2>
+      <p class="intro">Mecanum wheels have free-spinning rollers set at an angle, so driving the four wheels at different speeds moves the rover sideways as well as forward and around, without turning first.</p>
+    </div>
+        <div class="specs">
+      <div>
+        <h3>Platform</h3>
+        <dl>
+          <div><dt>Chassis</dt><dd>Lynxmotion A4WD3, four mecanum wheels</dd></div>
+          <div><dt>Drive</dt><dd>152 mm wheels, 12 V motors, 51:1 gearboxes</dd></div>
+          <div><dt>Footprint</dt><dd>0.38 × 0.38 m</dd></div>
+          <div><dt>Top speed</dt><dd>0.40 m/s forward or sideways, 0.8 rad/s turning</dd></div>
+          <div><dt>Computer</dt><dd>NVIDIA Jetson AGX Orin, nothing off board</dd></div>
+          <div><dt>Power</dt><dd>3S LiPo, 11.1 V</dd></div>
+          <div><dt>Manual control</dt><dd>8BitDo SN30 Pro gamepad over Bluetooth</dd></div>
+        </dl>
+      </div>
+      <div>
+        <h3>Sensing</h3>
+        <dl>
+          <div><dt>Laser scanner</dt><dd>Hokuyo UST-10LX, 270° out to 10 m, Ethernet</dd></div>
+          <div><dt>Stereo camera</dt><dd>Stereolabs ZED 2i with IMU, 30 Hz, USB 3</dd></div>
+          <div><dt>Depth cloud</dt><dd>10 Hz, obstacles from 36 mm off the floor</dd></div>
+          <div><dt>Wheel encoders</dt><dd>2448 counts per wheel turn, read at 30 Hz</dd></div>
+          <div><dt>Motor controllers</dt><dd>2 × RoboClaw over USB serial, each with its own deadman</dd></div>
+        </dl>
+      </div>
+      <div>
+        <h3>Autonomy</h3>
+        <dl>
+          <div><dt>Middleware</dt><dd>ROS 2 Jazzy, Nav2</dd></div>
+          <div><dt>State estimate</dt><dd>EKF at 30 Hz from wheels and visual-inertial odometry</dd></div>
+          <div><dt>Mapping</dt><dd>5 cm 2D grid with loop closure; 3D maps with RTAB-Map</dd></div>
+          <div><dt>Localization</dt><dd>AMCL, 500 to 5000 particles, recovers on its own</dd></div>
+          <div><dt>Planning and control</dt><dd>Smac 2D planner; MPPI, 1000 trajectories at 20 Hz</dd></div>
+          <div><dt>Obstacle safety</dt><dd>Nav2 collision monitor on laser, depth cloud and ZED person detection</dd></div>
+          <div><dt>Learned control</dt><dd>RL policy trained in MuJoCo drives first, with Nav2 as fallback (in testing)</dd></div>
+          <div><dt>Language goals</dt><dd>Cosmos3-Edge on the Orin; typed goals tested on the rover, photo and voice goals in testing</dd></div>
+          <div><dt>Exploration</dt><dd>Frontier detection on the live map</dd></div>
+        </dl>
+      </div>
+    </div>
+  </div>
+  </section>
+
   <section class="band band-light cta" aria-labelledby="cta-h">
   <div class="wrap">
     <div class="cta-inner">
@@ -1268,7 +1320,7 @@
 
 <footer class="band-dark">
   <div class="wrap">
-    <p>Helios is built by Pranav Upadhyay, M.S. Embedded and Cyber-Physical Systems, UC Irvine.</p>
+    <p>Helios is built by Pranav Upadhyay.</p>
     <ul>
       <li><a href="https://github.com/pran99-git/helios_ws" target="_blank" rel="noopener">Source on GitHub</a></li>
       <li><a href="https://github.com/pran99-git/helios_ws/blob/main/README.md" target="_blank" rel="noopener">README</a></li>
@@ -1347,6 +1399,12 @@ for (const ch of chapters) {
 }
 }
 gallery("chapters", CHAPTERS);
+
+/* ---------- Intro film: hold still for people who ask for less motion ---------- */
+(() => {
+  const v = document.querySelector(".intro-film video");
+  if (v && matchMedia("(prefers-reduced-motion: reduce)").matches) { v.removeAttribute("autoplay"); v.pause(); v.controls = true; }
+})();
 
 /* ---------- Text-goal reel: jump to a command ---------- */
 (() => {
@@ -1723,7 +1781,13 @@ dlg.addEventListener("close", () => { dlgVideo.pause(); dlgVideo.removeAttribute
     build();
     bot.x = G.start[0] + 0.5; bot.y = G.start[1] + 0.5; bot.th = 0; bot.path = null; bot.goal = null;
     draw();
-    if (animate) demo();
+    if (animate && !demoDone) {
+      if (!("IntersectionObserver" in window) || reduceMotion) { demoDone = true; demo(); return; }
+      const seen = new IntersectionObserver(es => {
+        if (es.some(e => e.isIntersecting)) { seen.disconnect(); if (!demoDone) { demoDone = true; demo(); } }
+      }, { threshold: 0.45 });
+      seen.observe(cv);
+    }
   }
 
   function toCell(e) {
@@ -1749,7 +1813,7 @@ dlg.addEventListener("close", () => { dlgVideo.pause(); dlgVideo.removeAttribute
   // ---- Typed goals, the way cosmos_bridge reads them: stop, home, or a target to find ----
   const consoleEl = document.getElementById("console"), input = document.getElementById("goal-input");
   const WORD = "HELIOS";
-  let trip = null, typing = null;
+  let trip = null, typing = null, demoDone = false;
   function say(state, text) { consoleEl.dataset.state = state; hint.textContent = text; }
   function letterGoal(i) {
     const [x0, x1] = G.letterX[i], cx = Math.round((x0 + x1) / 2), m = Math.ceil(G.R + G.fp / 2) + 1;
@@ -1781,7 +1845,7 @@ dlg.addEventListener("close", () => { dlgVideo.pause(); dlgVideo.removeAttribute
   }
   consoleEl.addEventListener("submit", e => { e.preventDefault(); stopTyping(); command(input.value); });
   for (const b of consoleEl.querySelectorAll("[data-cmd]")) b.addEventListener("click", () => { stopTyping(); input.value = b.dataset.cmd; command(b.dataset.cmd); });
-  input.addEventListener("focus", stopTyping);
+  input.addEventListener("focus", () => { stopTyping(); demoDone = true; });
   function stopTyping() { if (typing) { clearInterval(typing); typing = null; } }
   function demo() {
     const cmd = "go to the O";
