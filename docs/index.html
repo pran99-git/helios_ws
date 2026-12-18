@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Helios: an autonomous mecanum rover</title>
 <meta name="description" content="Helios is a four-wheeled mecanum rover that maps an indoor space, localizes itself in that map, and drives itself to a goal you can name in plain words. ROS 2 Jazzy, Nav2 and Cosmos3-Edge on an NVIDIA Jetson AGX Orin.">
-<meta name="theme-color" content="#2E2F32">
+<meta name="theme-color" content="#13121E">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Helios: an autonomous mecanum rover">
 <meta property="og:description" content="Maps a room, works out where it is, and drives itself to a goal you name in plain words. ROS 2 Jazzy, Nav2 and Cosmos3-Edge on a Jetson AGX Orin. Watch the runs.">
@@ -28,8 +28,8 @@
 
   /* Helios, drawn as its own map: light floor where it can drive, dark walls, costmap colours around what matters. */
   :root {
-    --floor: #D8D5DD; --floor-hi: #E8E5EC; --wall: #1D1C2C; --wall-hi: #2A2940;
-    --map-free: #D8D5DD; --map-unknown: #6C8381;
+    --floor: #13121E; --floor-hi: #201F31; --wall: #1D1C2C; --wall-hi: #2A2940;
+    --map-free: #24233A; --map-wall: #0C0B15; --map-unknown: #6C8381;
     --cyan: #3FE2D3; --magenta: #D43DC6; --violet: #6B4DE4;
     --path: #7CF29A; --footprint: #F3D43E; --laser: #FF5A36;
     --display: "Barlow Condensed", "Arial Narrow", sans-serif;
@@ -38,7 +38,7 @@
     --wrap: 1200px; --gutter: clamp(16px, 4vw, 40px);
     --halo: 0 0 0 5px var(--cyan), 0 0 0 11px var(--magenta), 0 0 0 19px rgba(107, 77, 228, .5);
   }
-  body, .band-light { --bg: var(--floor); --raised: var(--floor-hi); --ink: #1D1C2C; --ink-2: #4C4A61; --rule: #B3AEC0; --signal: #4A2BC9; --code-bg: #C9C4D2; --grid: rgba(29, 28, 44, .07); color-scheme: light; }
+  body, .band-light { --bg: var(--floor); --raised: var(--floor-hi); --ink: #ECEAF0; --ink-2: #A9A7BD; --rule: #34324C; --signal: var(--footprint); --code-bg: #2E2D45; --grid: rgba(236, 234, 240, .045); color-scheme: dark; }
   .band-dark { --bg: var(--wall); --raised: var(--wall-hi); --ink: #ECEAF0; --ink-2: #A9A7BD; --rule: #3B3954; --signal: var(--footprint); --code-bg: #2E2D45; --grid: rgba(236, 234, 240, .04); color-scheme: dark; }
   body, .band-light, .band-dark { --rviz: var(--bg); --rviz-raised: var(--raised); }
 
@@ -50,7 +50,6 @@
   a { color: inherit; text-decoration-color: var(--signal); text-decoration-thickness: 2px; text-underline-offset: 3px; }
   a:hover { color: var(--signal); }
   :focus-visible { outline: 3px solid var(--footprint); outline-offset: 3px; border-radius: 2px; }
-  .band-light :focus-visible, body > header :focus-visible, .hero :focus-visible { outline-color: var(--violet); }
   code { font-family: var(--mono); font-size: 0.86em; color: var(--ink); background: var(--code-bg); padding: 0.08em 0.36em; border-radius: 3px; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .wrap { max-width: calc(var(--wrap) + 2 * var(--gutter)); margin-inline: auto; padding-inline: var(--gutter); }
@@ -127,7 +126,7 @@
   .legend { display: flex; flex-wrap: wrap; gap: 12px 28px; list-style: none; margin: 18px 0 0; padding: 0; font-size: 0.9375rem; color: var(--ink-2); }
   .legend li { display: flex; align-items: center; gap: 10px; }
   .sw { width: 22px; height: 14px; flex: none; }
-  .sw-map { background: linear-gradient(90deg, var(--map-free) 0 60%, #0E0D18 60% 72%, var(--map-unknown) 72%); }
+  .sw-map { background: linear-gradient(90deg, #D8D5DD 0 60%, #0E0D18 60% 72%, var(--map-unknown) 72%); }
   .sw-path { background: linear-gradient(var(--path), var(--path)) center / 100% 2px no-repeat; }
   .sw-foot { border: 2px solid var(--footprint); width: 14px; height: 14px; }
   .sw-laser { background: radial-gradient(circle, var(--laser) 0 2px, transparent 2.5px) 0 50% / 7px 7px repeat-x; }
@@ -281,7 +280,7 @@
   /* ---------- Meet Helios ---------- */
   .meet { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px 64px; align-items: center; }
   .cad { margin: 0; }
-  .cad-stage { position: relative; background: radial-gradient(56% 50% at 50% 58%, rgba(255, 255, 255, .75) 0%, rgba(255, 255, 255, 0) 72%); }
+  .cad-stage { position: relative; background: radial-gradient(56% 50% at 50% 58%, #3A3950 0%, rgba(58, 57, 80, 0) 72%); }
   .cad-stage img { width: 100%; height: auto; }
   .pin { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 50%; background: var(--footprint); color: var(--wall); font: 700 0.9375rem/30px var(--text); text-align: center; box-shadow: 0 0 0 2px var(--wall); }
   .cad figcaption { margin-top: 8px; font-size: 0.9375rem; color: var(--ink-2); }
@@ -1402,7 +1401,7 @@ dlg.addEventListener("close", () => { dlgVideo.pause(); dlgVideo.removeAttribute
   const css = getComputedStyle(document.documentElement);
   const col = n => css.getPropertyValue(n).trim();
   const C = {
-    free: col("--map-free"), unknown: col("--map-unknown"), wall: col("--wall"),
+    free: col("--map-free"), unknown: col("--map-unknown"), wall: col("--map-wall"),
     cyan: col("--cyan"), magenta: col("--magenta"), violet: col("--violet"),
     path: col("--path"), foot: col("--footprint"), laser: col("--laser"), goal: "#4D8FF0"
   };
