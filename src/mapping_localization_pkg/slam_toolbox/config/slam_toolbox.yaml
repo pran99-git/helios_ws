@@ -72,9 +72,11 @@ slam_toolbox:
     # [0, 1]; a candidate must clear coarse before the fine search runs.
     do_loop_closing: true
     loop_search_maximum_distance: 3.0        # m, radius searched for loop candidates
-    loop_match_minimum_chain_size: 10        # nodes a candidate chain must contain
-    loop_match_minimum_response_coarse: 0.35 # score to accept the coarse match
-    loop_match_minimum_response_fine: 0.45   # score to accept the refined match
+    # Strict, because a corridor matches itself a few metres off: looser
+    # scores snapped the map ~2.8 m along the lab corridor on the way back.
+    loop_match_minimum_chain_size: 20        # nodes a candidate chain must contain
+    loop_match_minimum_response_coarse: 0.50 # score to accept the coarse match
+    loop_match_minimum_response_fine: 0.60   # score to accept the refined match
 
     # Correlation scan matcher. It brute-forces a grid of candidate poses around
     # the odometry prediction, so the search window and its resolution set both

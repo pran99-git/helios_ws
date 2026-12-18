@@ -178,6 +178,18 @@ the launch file configures and activates it with event handlers.
 | `scan_queue_size` | 20 | Scans buffered while the mapper is busy |
 | `do_loop_closing` | true | Correct drift on revisit |
 | `loop_search_maximum_distance` | 3.0 | m searched for loop candidates |
+| `loop_match_minimum_chain_size` | 20 | Nodes a loop candidate must span |
+| `loop_match_minimum_response_coarse` / `_fine` | 0.50 / 0.60 | Match scores a loop closure must reach |
+
+- **Loop closure is strict because corridors repeat.** With the looser
+  defaults (10 nodes, 0.35 / 0.45) a straight corridor matched itself a few
+  metres off and the map jumped ~2.8 m. Replaying the same recording with the
+  values above gives a clean map:
+
+  ![Live run, replay with old settings, replay with strict settings](../../docs/assets/slam_corridor_replay.png)
+
+  Stricter matching also accepts fewer real closures, so drift on long runs
+  that never revisit a place is corrected later.
 
 - **`minimum_travel_distance` gates on translation only.** At the upstream 0.2 m
   an in-place rotation processes no scans and `map → odom` freezes silently.
