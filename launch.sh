@@ -48,9 +48,10 @@ stop_all() {
         sleep 0.5
       done
     done
-    tmux kill-session -t "$SESSION"
   fi
   (cd "$COSMOS_DIR" && docker compose down) || true
+  # Last, because when stop runs inside the session this also ends the script.
+  tmux kill-session -t "$SESSION" 2>/dev/null || true
 }
 
 # Runs a command in a new window of the session.
@@ -160,4 +161,12 @@ say "stack is up. Home is where the rover is at its first goal. Send goals from 
   ros2 run cosmos_bridge send_goal stop
 Stop everything with ./launch.sh stop (the bag closes cleanly)."
 tmux select-window -t "$SESSION:shell"
-if [[ -t 1 ]]; then exec tmux attach -t "$SESSION"; fi
+if [[ -t 1 ]]; then
+  tmux attach -t "$SESSION" || true
+  # Replace the stale startup text this terminal shows again once tmux leaves.
+  if tmux has-session -t "$SESSION" 2>/dev/null; then
+    say "detached; the stack is still running ('tmux attach -t $SESSION' to return)"
+  else
+    say "stack stopped"
+  fi
+fi
