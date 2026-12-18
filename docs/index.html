@@ -341,11 +341,6 @@
   }
 
   /* ---------- Specifications ---------- */
-  .figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin-top: clamp(56px, 7vw, 88px); }
-  .figures div { border-top: 2px solid var(--ink); padding-top: 14px; }
-  .figures b { display: block; font: 800 clamp(2.75rem, 5.4vw, 4.5rem)/0.95 var(--display); letter-spacing: -0.01em; }
-  .figures span { display: block; margin-top: 8px; color: var(--ink-2); font-size: 1rem; }
-  @media (max-width: 760px) { .figures { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
   .specs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 48px; }
   .specs h3 { font-size: 1.875rem; margin-bottom: 12px; }
   .specs dl { margin: 0; }
@@ -445,19 +440,12 @@
         <li><b>Lynxmotion A4WD3 chassis</b><span>Four 12 V gearmotors, driven by two RoboClaw controllers.</span></li>
       </ol>
     </div>
-    <div class="figures">
-      <div><b>0.40 m/s</b><span>top speed, forward or sideways</span></div>
-      <div><b>1000</b><span>trajectories scored by MPPI, 20 times a second</span></div>
-      <div><b>5 cm</b><span>map cells, with loop closure</span></div>
-      <div><b>1</b><span>onboard computer, a Jetson AGX Orin</span></div>
-    </div>
     <div class="caps">
       <div><h3>Autonomous from day one</h3><p>Builds a map as it drives, knows where it is, and explores a room on its own.</p><p class="edge"><b>Edge:</b> skips months of setup</p></div>
       <div><h3>Goals in plain language</h3><p>Type “go to the red chair” and it finds the chair in its camera and drives there. The AI model runs on the robot.</p><p class="edge"><b>Edge:</b> no cloud, no extra PC</p></div>
       <div><h3>Moves in any direction</h3><p>Mecanum wheels slide sideways and turn on the spot.</p><p class="edge"><b>Edge:</b> built for tight spaces</p></div>
       <div><h3>Open and upgradeable</h3><p>Built on ROS 2, the software most robotics labs already use; parts are swappable.</p><p class="edge"><b>Edge:</b> easy for labs to adopt</p></div>
     </div>
-    
   </div>
   </section>
 
