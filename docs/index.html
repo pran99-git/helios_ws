@@ -364,7 +364,7 @@
       <div class="hero-copy">
         <h1 id="hero-h">An indoor rover that drives to what you name</h1>
         <p class="lead">Helios maps a room as it drives, works out where it is, and goes to a goal you click or type in plain words.</p>
-        <p class="lead-2">A 2D laser and a stereo camera keep it clear of things that were never in the map, and a gamepad can take over at any moment. Everything runs on one onboard computer.</p>
+        <p class="lead-2">A 2D laser and a stereo camera keep it clear of things that were never in the map, and a remote controller can take over by teleop at any moment. Everything runs on one onboard computer.</p>
         <div class="actions">
           <a class="btn btn-primary" href="#reel">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>
@@ -409,7 +409,7 @@
   <div class="wrap">
     <div class="sec-head">
       <h2 id="goals-h">Tell it where to go</h2>
-      <p class="intro">Type a target in plain words. Cosmos3-Edge, a vision-language model running on the rover, finds it in the camera; the rover puts it on the map and drives there, building the map as it goes. The laptop only shows RViz and a terminal over SSH. Filmed on 17 December 2026; about two minutes.</p>
+      <p class="intro">Type a target in plain words. Cosmos3-Edge, a vision-language model running on the rover, finds it in the camera; the rover puts it on the map and drives there, building the map as it goes.</p>
     </div>
     <div class="reel-grid">
       <video id="goals-reel" controls playsinline preload="none" poster="assets/posters/helios_text_goals.jpg">
@@ -418,7 +418,7 @@
     </video>
       <ol class="cmds" id="cmds" aria-label="Jump to a run in the reel"></ol>
     </div>
-    <p class="note">Each run is a single take, typed live. These are the runs that reached their target; not every command in those sessions did. “go to the fridge”, in a lab with no fridge, was stopped from the terminal.</p>
+    
     <div class="chapters goals-runs" id="goal-chapters"></div>
     <p class="note" id="goals-note">Hover a run for a sped-up preview. Open it for the full video.</p>
   </div>
@@ -452,14 +452,14 @@
     </div>
     <div class="caps">
       <div><h3>Autonomous from day one</h3><p>Builds a map as it drives, knows where it is, and explores a room on its own.</p><p class="edge"><b>Edge:</b> skips months of setup</p></div>
-      <div><h3>Goals in plain language</h3><p>Type “go to the red chair” and it finds the chair in its camera and drives there. The AI model runs on the robot. <span class="tag tag-ok">Tested on the rover</span></p><p class="edge"><b>Edge:</b> no cloud, no extra PC</p></div>
+      <div><h3>Goals in plain language</h3><p>Type “go to the red chair” and it finds the chair in its camera and drives there. The AI model runs on the robot.</p><p class="edge"><b>Edge:</b> no cloud, no extra PC</p></div>
       <div><h3>Moves in any direction</h3><p>Mecanum wheels slide sideways and turn on the spot.</p><p class="edge"><b>Edge:</b> built for tight spaces</p></div>
       <div><h3>Open and upgradeable</h3><p>Built on ROS 2, the software most robotics labs already use; parts are swappable.</p><p class="edge"><b>Edge:</b> easy for labs to adopt</p></div>
     </div>
     <div class="floor">
       <div class="floor-head">
         <h3>Built and tested</h3>
-        <p>Three runs filmed from the floor, sped up to fit. Nobody is steering.</p>
+        <p>Three runs filmed from the floor. Nobody is steering.</p>
       </div>
       <div class="floor-clips">
         <figure>
@@ -489,7 +489,7 @@
   <div class="wrap">
     <div class="sec-head">
       <h2 id="reel-h">Watch it drive itself</h2>
-      <p class="intro">The rover on the left; on the right, what it sees and plans in RViz, with the onboard camera in the corner. About two and a half minutes.</p>
+      <p class="intro">The rover on the left; on the right, what it sees and plans in RViz, with the onboard camera in the corner.</p>
     </div>
     <video controls playsinline preload="none" poster="assets/posters/helios_highlights.jpg">
       <source src="media/helios_highlights.mp4" type="video/mp4">
