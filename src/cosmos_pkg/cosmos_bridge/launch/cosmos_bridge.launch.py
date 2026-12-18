@@ -29,11 +29,19 @@ def generate_launch_description() -> LaunchDescription:
     return LaunchDescription(
         [
             DeclareLaunchArgument("params_file", default_value=params),
+            DeclareLaunchArgument(
+                "memory_file",
+                default_value="",
+                description="Object memory beside a saved map; empty turns it off.",
+            ),
             Node(
                 package="cosmos_bridge",
                 executable="cosmos_bridge_node",
                 name="cosmos_bridge",
-                parameters=[LaunchConfiguration("params_file")],
+                parameters=[
+                    LaunchConfiguration("params_file"),
+                    {"memory_file": LaunchConfiguration("memory_file")},
+                ],
                 output="screen",
             ),
         ]

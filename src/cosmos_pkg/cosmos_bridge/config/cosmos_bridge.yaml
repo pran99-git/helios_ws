@@ -59,3 +59,12 @@ cosmos_bridge:
     explore_timeout: 60.0     # s before giving up on a frontier and choosing again
     explore_rejection_time: 120.0   # s a frontier given up on is skipped
     explore_finish_delay: 10.0      # s without a frontier before an "explore" command counts as complete
+
+    # Memory: confirmed targets kept per saved map, so a later goal can drive
+    # to one that is out of view. Empty turns it off. launch.sh --map sets it
+    # beside the map, e.g. maps/slam_toolbox_myhome.objects.json.
+    memory_file: ""
+    # Positions are saved and recalled only while the localizer is this sure.
+    localization_pose_topic: "/amcl_pose"   # geometry_msgs/PoseWithCovarianceStamped
+    localized_position_std: 0.25            # m, x or y standard deviation (amcl_recovery's max_position_std)
+    localized_yaw_std: 0.15                 # rad (8.6 deg) (amcl_recovery's max_yaw_std)

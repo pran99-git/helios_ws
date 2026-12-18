@@ -55,10 +55,11 @@ see the umbrella [README](../README.md).
 | `cosmos_bridge/grounding.py` | Grid to pixel, depth sampling, back-projection, standoff, ray heading | no |
 | `cosmos_bridge/exploration.py` | Frontier choice and the commitment to one frontier | no |
 | `cosmos_bridge/mission.py` | The current target, its sightings, and when it is reached | no |
+| `cosmos_bridge/memory.py` | Confirmed objects per saved map, on disk; the localized check | no |
 | `cosmos_bridge/commands.py` | Typed or spoken words to a command; shared with `voice_bridge` | no |
 | `cosmos_bridge/send_goal.py` | CLIs `send_goal` and `send_goal_image`: send until acknowledged | yes |
 | `config/cosmos_bridge.yaml` | Every parameter, commented, with units | |
-| `launch/cosmos_bridge.launch.py` | The node with its parameters (`params_file` overrides) | |
+| `launch/cosmos_bridge.launch.py` | The node with its parameters (`params_file`, `memory_file` override) | |
 
 `Pose2D` and the angle helpers come from `rl_bridge.poses`, shared with the RL stack.
 
@@ -72,6 +73,7 @@ see the umbrella [README](../README.md).
 | `/zed/zed_node/depth/depth_registered` | `sensor_msgs/Image` | in, metres |
 | `/zed/zed_node/rgb/color/rect/camera_info` | `sensor_msgs/CameraInfo` | in |
 | `/supervisor/status` | `std_msgs/String` | in, JSON; `reached` ends the mission, `waiting`/`stopped` drops the goal |
+| `/amcl_pose` | `geometry_msgs/PoseWithCovarianceStamped` | in; whether the pose is certain enough for memory |
 | `/exploration/frontiers` | `geometry_msgs/PoseArray` | in, from `frontier_detector` |
 | `/exploration/frontier_edges` | `std_msgs/Float32MultiArray` | in, metres, same order as the poses |
 | `/mission/goal_pose` | `geometry_msgs/PoseStamped` | out, map frame; non-finite position = cleared |
@@ -170,6 +172,8 @@ wooden crate").
         │
         ├─ target seen before ──► keep driving to where it was last seen
         │
+        ├─ in memory, and localized ──► drive to the remembered spot
+        │
         ├─ committed to a frontier, reachable, still there, under 60 s ──► keep it
         │
         ├─ ask: "which way should the rover look for <target>?" ──► point
@@ -200,6 +204,32 @@ from the crate's centre.
 |---|---|
 | A finished map is not a searched room | Frontiers end when the laser has seen everything; the forward camera may not have looked everywhere |
 | Exploration needs `slam_toolbox` in mapping mode | AMCL's fixed map has no frontiers |
+
+## Memory: objects seen on earlier runs
+
+On a saved map (`./launch.sh --map NAME`) the bridge keeps a file of
+confirmed objects beside the map, `slam_toolbox_NAME.objects.json`. A goal
+for an object in it drives to the remembered spot even after a restart.
+
+```
+ confirmed (2 sightings) ──► saved, if localized ──► objects.json
+                                                         │
+ "go to the fridge", not in view, localized ◄────────────┘
+        └─► goal at the remembered spot ──► camera confirms ──► arrived
+                                       └──► not there ──► entry deleted, search
+```
+
+| Rule | Why |
+|---|---|
+| Saved and used only while `/amcl_pose` is under 0.25 m and 0.15 rad | A wrong pose would save, or drive to, a wrong spot; AMCL starts wrong about 1 in 5 |
+| A remembered spot counts as one sighting | Arrival still needs the camera to see it |
+| "My fridge", "the fridge" and "fridge" are one entry; the newest wins | Spoken goals vary |
+| Off when `memory_file` is empty, the default | Positions only mean something on the map they were saved on |
+
+| Known gap | Why |
+|---|---|
+| Only goal targets are remembered | "Explore" asks Cosmos about nothing, so it saves nothing yet |
+| No search on a saved map | AMCL's fixed map has no frontiers, so a missing object ends as not found |
 
 ## Design choices
 

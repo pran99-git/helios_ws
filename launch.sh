@@ -3,6 +3,7 @@
 # order launch_helios.md gives. Each layer waits until the one before it is up.
 #
 #   ./launch.sh             start and attach (mapping with slam_toolbox)
+#   ./launch.sh --map NAME  AMCL on saved map NAME instead, with object memory
 #   ./launch.sh --record    also record a bag to datasets/cosmos_runs/
 #   ./launch.sh --rviz      also open Nav2's RViz
 #   ./launch.sh stop        stop everything, last layer first
@@ -16,12 +17,13 @@ SESSION=helios
 SETUP="source $WS/install/setup.bash"
 COSMOS_DIR="$WS/src/cosmos_pkg/cosmos_server"
 POLICY="$WS/src/rl_pkg/rl_sim/policies/tracker_v3.onnx"
+MAPS="$WS/src/mapping_localization_pkg/slam_toolbox/maps"
 
 RECORD_TOPICS=(
   /cmd_vel /cmd_vel_joy /cmd_vel_mux /cmd_vel_rl /cmd_vel_safe /cmd_vel_smoothed
   /collision_monitor_state /cosmos/decision /cosmos/goal_text /exploration/frontiers
   /global_costmap/costmap /local_costmap/costmap /joy /map /mission/goal_pose
-  /odometry/filtered /people/keep_out /people/personal_space /plan /rl/route /rl/status
+  /amcl_pose /odometry/filtered /people/keep_out /people/personal_space /plan /rl/route /rl/status
   /rosout /scan /supervisor/status /tf /tf_static
   /zed/zed_node/rgb/color/rect/image/compressed
   /zed/zed_node/depth/depth_registered   # raw, about 50 MB/s
@@ -87,13 +89,20 @@ fi
 
 RECORD=false
 RVIZ=false
-for arg in "$@"; do
-  case $arg in
+MAP=""
+while (($#)); do
+  case $1 in
     --record) RECORD=true ;;
     --rviz) RVIZ=true ;;
-    *) echo "unknown option: $arg (use --record, --rviz or stop)" >&2; exit 2 ;;
+    --map) MAP=${2:?--map needs a saved map name, e.g. myhome}; shift ;;
+    *) echo "unknown option: $1 (use --record, --rviz, --map NAME or stop)" >&2; exit 2 ;;
   esac
+  shift
 done
+if [[ -n $MAP && ! -f $MAPS/slam_toolbox_$MAP.yaml ]]; then
+  echo "no saved map $MAPS/slam_toolbox_$MAP.yaml" >&2
+  exit 2
+fi
 
 if tmux has-session -t "$SESSION" 2>/dev/null; then
   echo "'$SESSION' is already running: 'tmux attach -t $SESSION', or './launch.sh stop' first" >&2
@@ -130,8 +139,15 @@ wait_for "sensors + EKF" 90 has_topic /odometry/filtered
 start joystick "ros2 launch low_level_control_pkg joy_teleop.launch.py"
 wait_for "joystick" 30 has_topic /joy
 
-start map "ros2 launch mapping_localization_pkg slam_toolbox.launch.py rviz:=false"
-wait_for "slam_toolbox" 60 has_topic /map
+if [[ -n $MAP ]]; then
+  start map "ros2 launch mapping_localization_pkg amcl_localization.launch.py map:=$MAPS/slam_toolbox_$MAP.yaml"
+  wait_for "AMCL on $MAP" 60 has_topic /map
+  MEMORY="memory_file:=$MAPS/slam_toolbox_$MAP.objects.json"
+else
+  start map "ros2 launch mapping_localization_pkg slam_toolbox.launch.py rviz:=false"
+  wait_for "slam_toolbox" 60 has_topic /map
+  MEMORY=""
+fi
 
 start nav2 "ros2 launch navigation_pkg navigation.launch.py rviz:=$RVIZ"
 wait_for "Nav2" 120 nav2_active
@@ -143,7 +159,7 @@ start supervisor "ros2 launch rl_supervisor rl_supervisor.launch.py"
 wait_for "supervisor" 30 has_topic /supervisor/status
 
 wait_for "Cosmos server" 600 cosmos_healthy
-start bridge "ros2 launch cosmos_bridge cosmos_bridge.launch.py"
+start bridge "ros2 launch cosmos_bridge cosmos_bridge.launch.py $MEMORY"
 wait_for "cosmos_bridge" 60 has_node /cosmos_bridge
 
 start frontiers "ros2 launch mapping_localization_pkg exploration.launch.py selector:=false"

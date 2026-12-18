@@ -14,6 +14,10 @@ agreed on. Places the supervisor finds no way to are dropped for a while.
 first visits frontiers until none is left, the second returns to where the
 rover stood when it got its first goal.
 
+On a saved map, confirmed targets are written to a memory file. A later goal
+for one that is out of view drives to where it was, but only while the
+localizer is certain of the rover's pose; the camera must then confirm it.
+
 This node never drives and publishes no transforms. Its goals go to
 rl_supervisor, which hands them to the RL policy or Nav2.
 """
@@ -32,7 +36,12 @@ import rclpy
 import tf2_ros
 from builtin_interfaces.msg import Time as StampMsg
 from cv_bridge import CvBridge
-from geometry_msgs.msg import PointStamped, PoseArray, PoseStamped
+from geometry_msgs.msg import (
+    PointStamped,
+    PoseArray,
+    PoseStamped,
+    PoseWithCovarianceStamped,
+)
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.duration import Duration
 from rclpy.executors import MultiThreadedExecutor
@@ -56,6 +65,7 @@ from cosmos_bridge.grounding import (
     sample_depth,
     standoff_goal,
 )
+from cosmos_bridge.memory import Memory, is_localized
 from cosmos_bridge.mission import Kind, Mission
 from cosmos_bridge.reasoner_client import ReasonerClient, ReasonerError
 
@@ -113,6 +123,10 @@ class CosmosBridgeNode(Node):
         p("explore_timeout", 60.0)
         p("explore_rejection_time", 120.0)
         p("explore_finish_delay", 10.0)
+        p("memory_file", "")
+        p("localization_pose_topic", "/amcl_pose")
+        p("localized_position_std", 0.25)
+        p("localized_yaw_std", 0.15)
 
         def value(name: str) -> Any:
             return self.get_parameter(name).value
@@ -154,6 +168,12 @@ class CosmosBridgeNode(Node):
         self._target_retry_time: float = value("target_retry_time")
         self._goal_image: bytes | None = None
         self._home: Pose2D | None = None
+        self._memory = Memory(value("memory_file"))
+        self._localized = False
+        self._localized_std: tuple[float, float] = (
+            value("localized_position_std"),
+            value("localized_yaw_std"),
+        )
 
         self._tf_buffer = tf2_ros.Buffer()
         self._tf_listener = tf2_ros.TransformListener(self._tf_buffer, self)
@@ -182,6 +202,12 @@ class CosmosBridgeNode(Node):
         )
         self.create_subscription(
             Float32MultiArray, value("frontier_edges_topic"), self._on_edges, 1
+        )
+        self.create_subscription(
+            PoseWithCovarianceStamped,
+            value("localization_pose_topic"),
+            self._on_localization,
+            1,
         )
         self._goal_pub = self.create_publisher(PoseStamped, value("goal_pose_topic"), 1)
         self._decision_pub = self.create_publisher(String, value("decision_topic"), 10)
@@ -231,6 +257,10 @@ class CosmosBridgeNode(Node):
         with self._lock:
             self._edges = list(msg.data)
 
+    def _on_localization(self, msg: PoseWithCovarianceStamped) -> None:
+        with self._lock:
+            self._localized = is_localized(msg.pose.covariance, *self._localized_std)
+
     def _on_goal_image(self, msg: CompressedImage) -> None:
         # Described on the next tick: the reasoner call blocks for a second
         # and must not hold up the sensor callbacks.
@@ -267,8 +297,12 @@ class CosmosBridgeNode(Node):
                     self._set_target("", stand_down=False)
                     note = "arrived, mission complete"
                 else:
+                    recalled = self._memory.recall(target)
+                    if recalled and recalled[0] == self._mission.seen:
+                        # The goal came from memory and the object is gone.
+                        self._memory.forget(target)
                     self._mission.forget()
-                    note = "arrived, but only one frame showed the target; searching"
+                    note = "arrived, but the target was not confirmed; searching"
             else:
                 note = self._drop_unreachable(status)
         if note:
@@ -447,6 +481,8 @@ class CosmosBridgeNode(Node):
             goal = None
             if mission.goal is not None:
                 note = f"{note}; driving to where it was last seen"
+            elif (goal := self._recall(mission)) is not None:
+                note = f"{note}; driving to where memory has it"
             elif self._explore:
                 goal, explore_note = self._explore_step(mission, jpeg.tobytes(), snap)
                 note = f"{note}; {explore_note}"
@@ -459,13 +495,59 @@ class CosmosBridgeNode(Node):
             if seen is not None and not self._mission.sight(seen):
                 goal, note = None, "seen elsewhere once; keeping the current goal"
             elif goal is not None:
+                self._remember(target)
                 self._commitment.release()
                 self._publish_goal(goal, snap.depth.header.stamp)
                 self._mission.goal = (goal.x, goal.y)
             elif note == WITHIN_STANDOFF and self._mission.confirmed:
+                self._remember(target)
                 self._set_target("")
                 note = f"{note}; arrived, mission complete"
         self._publish_decision(target, decision, latency, goal, note)
+
+    def _remember(self, target: str) -> None:
+        """Store a confirmed target's position; call with the lock held.
+
+        Only while localized, or a wrong pose would be saved as a right one.
+        """
+        if self._mission.confirmed and self._localized and self._mission.seen:
+            self._memory.remember(target, self._mission.seen)
+
+    def _recall(self, mission: Mission) -> Pose2D | None:
+        """Drive to where memory has the target, if that can be trusted now.
+
+        The remembered position becomes the mission's single sighting, so
+        arrival still needs the camera to confirm it.
+
+        Returns:
+            The goal published, or None.
+        """
+        with self._lock:
+            trusted = self._localized
+        found = self._memory.recall(mission.target)
+        if (
+            not trusted
+            or found is None
+            or mission.seen is not None
+            or mission.is_blocked(found[0], time.monotonic())
+        ):
+            return None
+        try:
+            robot = self._robot_pose(self._tf_timeout)
+        except tf2_ros.TransformException:
+            return None
+        (x, y), _ = found
+        goal = standoff_goal(robot, x, y, self._standoff)
+        if goal is None:
+            return None  # already there; the camera has to find it
+        with self._lock:
+            if self._mission.number != mission.number:
+                return None
+            self._commitment.release()
+            self._publish_goal(goal, self.get_clock().now().to_msg())
+            self._mission.goal, self._mission.seen = (goal.x, goal.y), (x, y)
+            self._mission.sightings = 1
+        return goal
 
     def _explore_step(
         self, mission: Mission, jpeg: bytes = b"", snap: Snapshot | None = None
