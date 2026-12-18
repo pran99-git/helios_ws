@@ -56,7 +56,8 @@
 
   /* The floor carries a 1 m grid, like the map in RViz */
   .band { background-color: var(--bg); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 64px 64px; color: var(--ink); padding-block: clamp(72px, 10vw, 136px); scroll-margin-top: 0; }
-  .band + .band.band-dark.joined { padding-top: 0; }
+  .band + .band.joined { padding-top: 0; }
+  .map-clips { margin-top: 0; }
 
   h1, h2, h3 { font-family: var(--display); margin: 0; }
   h1 { font-weight: 800; font-size: clamp(2.75rem, 5.4vw, 4.875rem); line-height: 0.92; letter-spacing: -0.012em; max-width: 15ch; }
@@ -371,7 +372,7 @@
   <nav aria-label="Sections">
     <ul>
       <li><a href="#product">Meet Helios</a></li>
-      <li><a href="#goals">Videos</a></li>
+      <li><a href="#mapping">Videos</a></li>
       <li class="opt"><a href="#architecture">Stack</a></li>
       <li><a href="https://github.com/pran99-git/helios_ws" target="_blank" rel="noopener">GitHub</a></li>
     </ul>
@@ -460,7 +461,32 @@
   </div>
   </section>
 
-  <section id="goals" class="band band-light reel" aria-labelledby="goals-h">
+  <section id="mapping" class="band band-light" aria-labelledby="mapping-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="mapping-h">It maps the room as it drives</h2>
+      <p class="intro">Helios starts without a map. The laser builds a flat floor plan that the planner drives by, and the stereo camera adds depth to build a 3D model of the same rooms.</p>
+    </div>
+    <div class="clips map-clips">
+      <figure>
+        <video controls playsinline preload="none" poster="assets/posters/slam_toolbox.jpg">
+          <source src="media/slam_toolbox.mp4" type="video/mp4">
+          <a href="media/slam_toolbox.mp4">Download the 2D mapping run (MP4)</a>
+        </video>
+        <figcaption><h4>2D map with slam_toolbox</h4><p>Laser scans turned into the 2D map as the rover drives, with the ZED’s 3D point cloud drawn over it. 55 seconds.</p></figcaption>
+      </figure>
+      <figure>
+        <video controls playsinline preload="none" poster="assets/posters/rtabmap.jpg">
+          <source src="media/rtabmap.mp4" type="video/mp4">
+          <a href="media/rtabmap.mp4">Download the 3D mapping run (MP4)</a>
+        </video>
+        <figcaption><h4>3D map with RTAB-Map</h4><p>The ZED 2i’s depth and colour plus the Hokuyo scans, built into a 3D model of the lab and corridor over a 139 m drive, then cleaned up and exported. A few stray depth scans still need correcting. 1 minute 45 seconds.</p></figcaption>
+      </figure>
+    </div>
+  </div>
+  </section>
+
+  <section id="goals" class="band band-light reel joined" aria-labelledby="goals-h">
   <div class="wrap">
     <div class="sec-head">
       <h2 id="goals-h">Tell it where to go</h2>
@@ -973,22 +999,6 @@
 </svg></div>
         <figcaption>Three interchangeable answers to “where am I?”: build a 2D map, build a 3D map, or localize in a saved one. The transform chain on the right is what every other node reads.</figcaption>
       </figure>
-      <div class="clips">
-        <figure>
-          <video controls playsinline preload="none" poster="assets/posters/slam_toolbox.jpg">
-            <source src="media/slam_toolbox.mp4" type="video/mp4">
-            <a href="media/slam_toolbox.mp4">Download the 2D mapping run (MP4)</a>
-          </video>
-          <figcaption><h4>2D map with slam_toolbox</h4><p>Laser scans turned into the 2D map as the rover drives, with the ZED’s 3D point cloud drawn over it. 55 seconds.</p></figcaption>
-        </figure>
-        <figure>
-          <video controls playsinline preload="none" poster="assets/posters/rtabmap.jpg">
-            <source src="media/rtabmap.mp4" type="video/mp4">
-            <a href="media/rtabmap.mp4">Download the 3D mapping run (MP4)</a>
-          </video>
-          <figcaption><h4>3D map with RTAB-Map</h4><p>The ZED 2i’s depth and colour plus the Hokuyo scans, built into a 3D model of the lab and corridor over a 139 m drive, then cleaned up and exported. A few stray depth scans still need correcting. 1 minute 45 seconds.</p></figcaption>
-        </figure>
-      </div>
       <div class="notes">
         <div><h4>Smooth to steer by, correct to plan with</h4><p>The EKF owns odom → base_link, which never jumps, so the controller can steer by it. The mapper owns map → odom, which removes the drift, so the planner can trust it. Nothing ever publishes the same transform twice.</p></div>
         <div><h4>It finds itself when it gets lost</h4><p>amcl_recovery watches AMCL’s confidence. If the estimate stays poor for 5 seconds, the rover turns on the spot and drives short legs picked from the live costmap until it tightens, and scatters its guesses across the whole map if that fails.</p></div>
