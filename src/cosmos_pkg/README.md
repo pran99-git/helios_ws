@@ -75,6 +75,7 @@ picks where to go.
 |---|---|
 | Reasoner answers | Measured on recorded rover frames (table above) |
 | Text goal with search from an unmapped start | Verified in `sim_pkg` |
+| Typed goals on the rover | Reached the red chair, a filing cabinet, the trash cans, a person, a helmet and a corridor door on 17 Dec 2026, with the map built live by slam_toolbox ([videos](https://pran99-git.github.io/helios_ws/#goals)) |
 | Voice commands | Untested with a real microphone |
 
 ## Build and run

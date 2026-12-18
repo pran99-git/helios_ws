@@ -41,8 +41,8 @@ the bottom are reference material that assumes you have read this.*
 | Slow or stop autonomy near obstacles and people | Yes (collision monitor + ZED person detection) |
 | Emergency stop | Yes, latching, from a gamepad button |
 | Drive to a goal with a learned RL policy | Runs on a known map with Nav2 as fallback; does not avoid obstacles itself |
-| Explore an unknown room on its own | Runs; verified in simulation |
-| Drive to a target given as words or a photo | Runs (Cosmos3-Edge), in testing; voice untested with a real microphone |
+| Explore an unknown room on its own | Yes, on the rover with live mapping ("explore the room"); also verified in simulation |
+| Drive to a target given as words or a photo | Typed goals work on the rover (Cosmos3-Edge), see [Tell it where to go](#tell-it-where-to-go); photo goals in testing; voice untested with a real microphone |
 
 ---
 
@@ -102,6 +102,75 @@ safety margin the planner keeps away from them. The inset is the ZED camera.
 
 ---
 
+## Tell it where to go
+
+<p align="center">
+  <a href="https://pran99-git.github.io/helios_ws/#goals">
+    <img src="docs/media/helios_text_goals.webp" width="100%"
+         alt="Helios driving to targets typed in plain words: the phone view on the left, RViz and the rover camera on the right, with the typed command and when the rover reached it">
+  </a>
+  <br>
+  <sub>Typed goals on 17 December 2026, each a single take. Preview sped up.
+  <a href="https://pran99-git.github.io/helios_ws/#goals">Watch the full reel</a>.</sub>
+</p>
+
+Type a target and the rover goes to it:
+
+```bash
+ros2 run cosmos_bridge send_goal go to the red chair
+```
+
+`cosmos_bridge` asks Cosmos3-Edge, running on the Orin, where the target is in
+the current camera frame, puts that point on the map with depth, and hands a
+goal 0.6 m short of it to `rl_supervisor`. In these runs the map was built live
+by slam_toolbox as the rover drove. How it works and what the reasoner is and
+is not trusted with: [`cosmos_pkg`](src/cosmos_pkg/README.md).
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/media/goal_red_chair.mp4"><img src="docs/media/goal_red_chair.webp" width="100%" alt="The rover driving to the red chair"></a>
+      <br><b>"go to the red chair"</b>
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/media/goal_helmet.mp4"><img src="docs/media/goal_helmet.webp" width="100%" alt="The rover driving to a bike helmet on the floor"></a>
+      <br><b>"go to the helmet"</b>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="docs/media/goal_cabinet.mp4"><img src="docs/media/goal_cabinet.webp" width="100%" alt="The rover driving to the filing cabinet at the end of an aisle"></a>
+      <br><b>"go to the cabinet in the front"</b>
+    </td>
+    <td align="center">
+      <a href="docs/media/goal_trash_cans.mp4"><img src="docs/media/goal_trash_cans.webp" width="100%" alt="The rover turning to find the recycling bins, then driving to them"></a>
+      <br><b>"go to the trash cans"</b>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="docs/media/goal_person.mp4"><img src="docs/media/goal_person.webp" width="100%" alt="The rover driving to a person and stopping short of them"></a>
+      <br><b>"go to the person"</b>
+    </td>
+    <td align="center">
+      <a href="docs/media/goal_door.mp4"><img src="docs/media/goal_door.webp" width="100%" alt="The rover driving down a corridor to the doors at the end"></a>
+      <br><b>"door", down the corridor</b>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="docs/media/explore_the_room.mp4"><img src="docs/media/explore_the_room.webp" width="100%" alt="The rover exploring the lab and building the map"></a>
+      <br><b>"explore the room"</b>
+    </td>
+    <td></td>
+  </tr>
+</table>
+
+Not every command in those sessions reached a target. "go to the fridge", in a
+lab with no fridge, was stopped from the terminal.
+
+---
+
 ## Hardware
 
 | Part | What it is | Why it's there |
@@ -148,9 +217,9 @@ moving feeds straight back into the sensors.
                                ▼                                        │
                   slam_toolbox │ RTAB-Map │ AMCL ── /map ──────────►    │
                   (map → odom, exactly one at a time)                   ▼
-                                                                  Nav2 planner
- goal pose (RViz) ─────────────────────────────────────────────►  + controller
-                                                                  (Smac + MPPI)
+ typed goal ─► cosmos_bridge (Cosmos3-Edge) ─┐                    Nav2 planner
+ goal pose (RViz) ───────────────────────────┴─► rl_supervisor ─► + controller
+                       (RL policy first; Nav2 if it fails)        (Smac + MPPI)
                                                                         ▼
                            /cmd_vel_smoothed (10), _rl (30) ──► autonomy_mux
                                                                         │ /cmd_vel_mux
