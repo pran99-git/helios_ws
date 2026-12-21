@@ -99,7 +99,7 @@
   .map-frame { position: relative; border-block: 1px solid var(--rule); }
   #costmap { width: 100%; height: clamp(240px, 46vh, 500px); cursor: crosshair; touch-action: manipulation; }
   .demo-under { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-areas: "copy side"; gap: 0 72px; align-items: start; }
-  .demo-copy { grid-area: copy; padding-top: 36px; }
+  .demo-copy { grid-area: copy; padding-top: 44px; }
   .demo-copy h3 { font-size: clamp(2rem, 3.4vw, 2.75rem); font-weight: 800; line-height: 0.95; }
   .demo-copy p { color: var(--ink-2); margin-top: 12px; max-width: 46ch; font-size: 1.0625rem; }
   .side { grid-area: side; }
@@ -122,7 +122,7 @@
   .facts dt { color: var(--ink-2); }
   .facts dd { margin: 0; }
 
-  .console { --ink: #ECEAF0; --ink-2: #A9A7BD; position: relative; z-index: 1; margin-top: clamp(-128px, -9vw, -48px); background: var(--wall); color: var(--ink); border-radius: 12px; padding: 22px 22px 20px; box-shadow: var(--halo); }
+  .console { --ink: #ECEAF0; --ink-2: #A9A7BD; position: relative; z-index: 1; margin-top: 44px; background: var(--wall); color: var(--ink); border-radius: 12px; padding: 22px 22px 20px; box-shadow: var(--halo); }
   .console-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
   .console label { font: 700 1.625rem/1.05 var(--display); }
   .console output { font: 500 0.875rem/1 var(--mono); color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -145,7 +145,7 @@
   .console[data-state=reached] #map-hint::before { background: var(--path); }
   .console[data-state=reached] #map-hint { color: var(--path); }
   .console[data-state=error] #map-hint::before { background: var(--laser); }
-  @media (max-width: 900px) { .demo-under { grid-template-columns: minmax(0, 1fr); grid-template-areas: "side" "copy"; } .console { margin-top: -36px; } .demo-copy { padding-top: 28px; } }
+  @media (max-width: 900px) { .demo-under { grid-template-columns: minmax(0, 1fr); grid-template-areas: "side" "copy"; } .console { margin-top: 40px; } .demo-copy { padding-top: 32px; } }
   @media (max-width: 480px) { .console { padding: 18px 16px 16px; box-shadow: 0 0 0 3px var(--cyan), 0 0 0 7px var(--magenta), 0 0 0 12px rgba(107, 77, 228, .5); } .console-field span { display: none; } .console button[type=submit] { padding: 0 16px; } }
 
   /* ---------- Reels ---------- */
@@ -355,9 +355,20 @@
   .cta-inner p { color: var(--ink-2); font-size: 1.1875rem; max-width: 46ch; }
   .cta-inner .actions { margin-top: 24px; }
   @media (max-width: 860px) { .cta-inner { grid-template-columns: minmax(0, 1fr); } }
-  footer { padding-block: 32px 44px; font-size: 0.9375rem; color: var(--ink-2); background: var(--wall); }
-  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; }
-  footer ul { display: flex; flex-wrap: wrap; gap: 6px 24px; list-style: none; margin: 0; padding: 0; }
+  footer { padding-block: clamp(64px, 8vw, 112px) 40px; color: var(--ink-2); background: var(--wall); scroll-margin-top: 0; }
+  .contact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 56px; align-items: end; }
+  .contact h2 { font-size: clamp(2.75rem, 6.4vw, 5.5rem); color: var(--ink); }
+  .contact-who p { margin-top: 16px; font-size: 1.1875rem; max-width: 40ch; }
+  .contact-links { list-style: none; margin: 0; padding: 0; }
+  .contact-links li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 4px 16px; align-items: baseline; padding-block: 16px; border-top: 1px solid var(--rule); }
+  .contact-links li:last-child { border-bottom: 1px solid var(--rule); }
+  .contact-links span { font-size: 0.9375rem; }
+  .contact-links a { color: var(--ink); font-size: clamp(1.125rem, 1.6vw, 1.3125rem); font-weight: 500; text-decoration-color: var(--footprint); text-decoration-thickness: 2px; text-underline-offset: 5px; overflow-wrap: anywhere; }
+  .contact-links a:hover { color: var(--footprint); }
+  .foot-base { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; margin-top: clamp(56px, 7vw, 88px); font-size: 0.9375rem; }
+  .foot-base ul { display: flex; flex-wrap: wrap; gap: 6px 24px; list-style: none; margin: 0; padding: 0; }
+  @media (max-width: 860px) { .contact { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 480px) { .contact-links li { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
@@ -369,6 +380,7 @@
       <li><a href="#product">Meet Helios</a></li>
       <li><a href="#mapping">Videos</a></li>
       <li class="opt"><a href="#architecture">Stack</a></li>
+      <li class="opt"><a href="#contact">Contact</a></li>
       <li><a href="https://github.com/pran99-git/helios_ws" target="_blank" rel="noopener">GitHub</a></li>
     </ul>
   </nav>
@@ -1316,14 +1328,27 @@
   </section>
 </main>
 
-<footer class="band-dark">
+<footer class="band-dark" id="contact" aria-labelledby="contact-h">
   <div class="wrap">
-    <p>Helios is built by Pranav Upadhyay.</p>
+    <div class="contact">
+      <div class="contact-who">
+        <h2 id="contact-h">Get in touch</h2>
+        <p>Helios is built by Pranav Upadhyay. Write about the rover, the code, or working together.</p>
+      </div>
+      <ul class="contact-links">
+        <li><span>Email</span><a href="mailto:pranavupadhyay1202@gmail.com">pranavupadhyay1202@gmail.com</a></li>
+        <li><span>GitHub</span><a href="https://github.com/pran99-git" target="_blank" rel="noopener">github.com/pran99-git</a></li>
+        <li><span>Portfolio</span><a href="https://sites.google.com/view/pran-u12/" target="_blank" rel="noopener">sites.google.com/view/pran-u12</a></li>
+      </ul>
+    </div>
+    <div class="foot-base">
+    <p>Helios, an indoor autonomous rover.</p>
     <ul>
       <li><a href="https://github.com/pran99-git/helios_ws" target="_blank" rel="noopener">Source on GitHub</a></li>
       <li><a href="https://github.com/pran99-git/helios_ws/blob/main/README.md" target="_blank" rel="noopener">README</a></li>
       <li><a href="https://github.com/pran99-git/helios_ws/blob/main/LICENSE" target="_blank" rel="noopener">Apache 2.0 licence</a></li>
     </ul>
+    </div>
   </div>
 </footer>
 
