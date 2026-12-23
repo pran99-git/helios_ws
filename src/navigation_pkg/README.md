@@ -197,9 +197,14 @@ inscribed-circle check that `false` selects.
 
 | Costmap layer | Source | Arc | Height band (above ground) | Range |
 |---|---|---|---|---|
-| `obstacle_layer` (both) | `/scan` | 270 deg | single plane at 0.196 m | 8 m global, 6 m local |
-| `obstacle_layer` (local only) | ZED `cloud_registered` | ~110 deg forward | 0.036 m to 0.58 m | 0.25 to 2.5 m |
+| `obstacle_layer` (voxel, both) | `/scan` | 270 deg | single plane at 0.196 m | 8 m global, 6 m local |
+| `obstacle_layer` (voxel, both) | ZED `cloud_registered` | ~110 deg forward | 0.036 m to 0.58 m | 0.25 to 2.5 m |
 | `people_layer` (both) | `/people/personal_space` marks, `/people/clearing` clears | ZED forward | 0.12 m disks | 8 m |
+
+Both layers are 3D voxel grids (4 cm voxels, up to 0.56 m). In 2D, laser and
+camera rays passing over a low object erased it as the rover closed in; in 3D
+a ray clears only the voxels it crosses. The collision monitor reads this
+memory through `costmap_obstacles` ([`low_level_control_pkg`](../low_level_control_pkg)).
 
 Heights are z in `odom`. The EKF runs `two_d_mode`, so odom z = 0 is the
 `base_link` plane at wheel-axle height, and the floor is at z = -0.076.
@@ -337,7 +342,7 @@ should give a rotation in place, then a straight drive, with no sideways slide.
 | RotationShim and `PoseProgressChecker` are unproven on the real rover | Configured and loading; watch the first real drives |
 | The ZED sees ~110 deg forward; the laser sees 270 deg | Low obstacles to the side and behind are invisible, and MPPI's Omni model can strafe into them |
 | Stereo near blind zone (~0.25 m) | Nothing low is seen right at the bumper; costmap memory covers most cases |
-| Global costmap uses `/scan` only | The planner routes through low obstacles and MPPI avoids them locally. Adding `zed_cloud` globally needs a short range: a non-rolling costmap keeps noise forever |
+| Global costmap marks ZED points | RL follows the global route and never reads the local costmap, so low obstacles must be in the plan. Stereo noise the camera never looks at again stays marked until a costmap clear |
 | slam_toolbox maps contain `/scan` only | Saved maps never hold low obstacles; paint permanent ones into the `.pgm` by hand |
 | Glass and low-contrast surfaces | Missed by the laser, and often by stereo too |
 | No path smoother | Paths stay grid-jagged; a `smoother_server` would need a custom behavior tree |

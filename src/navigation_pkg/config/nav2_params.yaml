@@ -298,9 +298,18 @@ global_costmap:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: true   # latched /map from the mapper
       obstacle_layer:
-        plugin: "nav2_costmap_2d::ObstacleLayer"
+        # Voxel for the same reason as the local costmap: in 2D the laser
+        # passing over a low object erased the ZED's marks and routes ran through it.
+        plugin: "nav2_costmap_2d::VoxelLayer"
         enabled: true
-        observation_sources: scan
+        origin_z: -0.08                # m in map, just under the floor (z = -0.076)
+        z_resolution: 0.04             # m per voxel
+        z_voxels: 16                   # voxels per column (the maximum): covers up to 0.56 m
+        max_obstacle_height: 0.56      # m, top of the voxel grid
+        mark_threshold: 0              # voxels a column needs to count as an obstacle
+        unknown_threshold: 16          # = z_voxels, so no column reads as unknown
+        publish_voxel_map: false
+        observation_sources: scan zed_cloud  # zed_cloud: so routes avoid objects under the laser plane
         scan:
           topic: /scan
           sensor_frame: laser         # matches urg_node2.yaml's frame_id
@@ -312,6 +321,17 @@ global_costmap:
           obstacle_min_range: 0.05    # m
           raytrace_max_range: 9.0     # m, clears slightly beyond what it marks
           raytrace_min_range: 0.05    # m
+        zed_cloud:  # same values as local_costmap's zed_cloud; see the comments there
+          topic: /zed/zed_node/point_cloud/cloud_registered
+          data_type: "PointCloud2"
+          clearing: true
+          marking: true
+          min_obstacle_height: -0.040  # m, = 36 mm above the floor
+          max_obstacle_height: 0.50    # m
+          obstacle_max_range: 2.5     # m, stereo noise grows with range
+          obstacle_min_range: 0.25    # m, the ZED cannot resolve depth closer
+          raytrace_max_range: 3.0     # m
+          raytrace_min_range: 0.25    # m
       people_layer:
         # Its own layer, so clearing it each cycle never erases real obstacles.
         # The clearing ring wipes every cell within 6 m, then the current
@@ -368,8 +388,18 @@ local_costmap:
       footprint: "[[0.19, 0.19], [0.19, -0.19], [-0.19, -0.19], [-0.19, 0.19]]"
       plugins: ["obstacle_layer", "people_layer", "inflation_layer"]
       obstacle_layer:
-        plugin: "nav2_costmap_2d::ObstacleLayer"
+        # Voxel, not 2D: rays clear only the cells they pass through in 3D. A 2D
+        # layer let laser and camera rays passing OVER a low object erase it as
+        # the rover closed in, so the collision monitor lost it at the bumper.
+        plugin: "nav2_costmap_2d::VoxelLayer"
         enabled: true
+        origin_z: -0.08                # m in odom, just under the floor (z = -0.076)
+        z_resolution: 0.04             # m per voxel
+        z_voxels: 16                   # voxels per column (the maximum): covers up to 0.56 m
+        max_obstacle_height: 0.56      # m, top of the voxel grid
+        mark_threshold: 0              # voxels a column needs to count as an obstacle
+        unknown_threshold: 16          # = z_voxels, so no column reads as unknown
+        publish_voxel_map: false
         # Two sources at different heights. The laser sweeps 270 deg but only at
         # 0.196 m, so anything shorter is invisible to it and the rover drives
         # into it. The ZED sits LOWER (0.146 m) and sees a ~110 deg forward
