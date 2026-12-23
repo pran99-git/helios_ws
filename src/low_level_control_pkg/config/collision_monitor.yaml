@@ -54,7 +54,7 @@ collision_monitor:
       polygon_pub_topic: "collision_monitor/footprint"  # geometry_msgs/PolygonStamped for RViz
       enabled: true
 
-    observation_sources: ["scan", "zed_cloud", "people"]   # the launch file drops "people" with people:=false
+    observation_sources: ["scan", "zed_cloud", "costmap", "people"]   # the launch file drops "people" with people:=false
     scan:
       type: "scan"
       topic: "/scan"
@@ -67,6 +67,15 @@ collision_monitor:
       # enough to catch a shoe and high enough to ignore stereo floor noise.
       min_height: -0.040                # m above base_link
       max_height: 0.50                  # m above base_link; tabletops the laser passes under
+      use_global_height: false          # heights relative to base_frame_id
+      enabled: true
+    costmap:
+      type: "pointcloud"
+      # Lethal local-costmap cells from costmap_obstacles_node. A low object
+      # leaves the ZED's view inside its 0.3 m depth floor; the costmap keeps it.
+      topic: "/costmap_obstacles"
+      min_height: -0.05                 # m above base_link; points are published at z = 0
+      max_height: 0.05                  # m above base_link
       use_global_height: false          # heights relative to base_frame_id
       enabled: true
     people:

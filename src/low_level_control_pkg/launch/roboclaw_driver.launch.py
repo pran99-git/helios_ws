@@ -92,9 +92,9 @@ def generate_launch_description() -> LaunchDescription:
     sources = ParameterValue(
         PythonExpression(
             [
-                "['scan', 'zed_cloud', 'people'] if '",
+                "['scan', 'zed_cloud', 'costmap', 'people'] if '",
                 LaunchConfiguration("people"),
-                "'.lower() == 'true' else ['scan', 'zed_cloud']",
+                "'.lower() == 'true' else ['scan', 'zed_cloud', 'costmap']",
             ]
         ),
         value_type=list[str],
@@ -164,6 +164,15 @@ def generate_launch_description() -> LaunchDescription:
                         ),
                     },
                 ],
+                condition=monitor_on,
+            ),
+            # Feeds the monitor the local costmap's obstacles. Without Nav2 the
+            # source stays silent and the monitor holds autonomy stopped.
+            Node(
+                package="low_level_control_pkg",
+                executable="costmap_obstacles_node",
+                name="costmap_obstacles",
+                output="screen",
                 condition=monitor_on,
             ),
             # collision_monitor is a lifecycle node: it does nothing until

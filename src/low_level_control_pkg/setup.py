@@ -29,6 +29,7 @@ setup(
             "roboclaw_driver_node = roboclaw.roboclaw_driver_node:main",
             "wheel_monitor = calibration.wheel_monitor:main",
             "calibrate_qpps = calibration.calibrate_qpps:main",
+            "costmap_obstacles_node = costmap_obstacles.costmap_obstacles_node:main",
         ],
     },
 )

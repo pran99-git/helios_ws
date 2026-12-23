@@ -22,7 +22,7 @@ joystick teleop.
                      autonomy_mux
                            │ /cmd_vel_mux
                            ▼
-                   collision_monitor ◄── /scan, ZED cloud, /people/keep_out
+                   collision_monitor ◄── /scan, ZED cloud, /costmap_obstacles, /people/keep_out
                            │ /cmd_vel_safe, priority 10
      gamepad /joy          │
       │        │           │
@@ -48,6 +48,7 @@ joystick teleop.
 | In | `/cmd_vel_rl` | `rl_bridge` ([`rl_pkg`](../rl_pkg)) |
 | In | `/cmd_vel_smoothed` | Nav2's velocity smoother ([`navigation_pkg`](../navigation_pkg)) |
 | In | `/scan`, `/zed/zed_node/point_cloud/cloud_registered`, `/people/keep_out` | Collision monitor sources ([`perception_pkg`](../perception_pkg)) |
+| In | `/local_costmap/costmap` | Remembered obstacles, republished as `/costmap_obstacles` ([`navigation_pkg`](../navigation_pkg)) |
 | In | `/joy` | `joy_node` (gamepad) |
 | In | `/estop/request` (`std_msgs/Bool`) | Any publisher; engage only |
 | Out | `roboclaw/wheel_encoders` (`sensor_msgs/JointState`, raw counts, 30 Hz) | [`wheel_odometry`](../perception_pkg/wheel_odometry/README.md) |
@@ -120,11 +121,14 @@ teleop/                       Generates commands, never touches serial
 estop/                        Latching emergency stop
   estop_node.py               Gamepad or /estop/request -> zeros + lock
   estop_state.py              The latch itself. No ROS
+costmap_obstacles/            Local costmap memory as a monitor source
+  costmap_obstacles_node.py   /local_costmap/costmap -> /costmap_obstacles cloud
+  grid_points.py              Lethal cells near the rover. No ROS
 calibration/                  Bench tools, talk to the hardware directly
   calibrate_qpps.py           Measures each motor's top speed (QPPS)
   wheel_monitor.py            Live per-corner encoder table, read only
 launch/
-  roboclaw_driver.launch.py   Driver, both muxes, collision monitor, e-stop
+  roboclaw_driver.launch.py   Driver, both muxes, collision monitor, costmap_obstacles, e-stop
   joy_teleop.launch.py        joy_node + teleop_joy
   teleop.launch.py            Both of the above, for bench tests
 config/
@@ -207,6 +211,8 @@ checked**, so the operator can always drive out of a tight spot.
 | Keeps off people | `/people/keep_out` disks from `person_obstacles` must not enter the footprint |
 | Fails safe | Any source silent for `source_timeout` (1 s), or TF missing: autonomy stops |
 | Sees low and high obstacles | ZED cloud from 36 mm above the floor to 0.5 m above the axle |
+| Remembers what left view | Lethal local-costmap cells within 1.5 m, as 3x3 points per cell. A low object under the laser leaves the ZED's view inside its 0.3 m depth floor; without this the rover drove into it at ~0.1 m/s |
+| Needs Nav2 | No local costmap means `/costmap_obstacles` is silent, so autonomy stays stopped |
 
 In `sim_pkg`, driving at a wall at 0.35 m/s gives full speed until about 0.9 m
 out, a smooth ramp down, and a stop about 7 cm short of the footprint.
@@ -214,7 +220,8 @@ out, a smooth ramp down, and a stop about 7 cm short of the footprint.
 | Known gap | Why |
 |---|---|
 | Blind directly behind | The laser's rear 90 degrees is its dead zone, and the ZED faces forward |
-| Low obstacles close to the camera | ZED depth has a minimum range (about 0.3 m) |
+| Low obstacles never seen from afar | The costmap only remembers what the ZED saw beyond its 0.3 m depth floor; a low object met from the side or behind is still invisible |
+| Gaps under about 0.70 m | The 0.25 m half-width box plus 5 cm costmap cells leave ~2 cm each side; the rover may stop in the gap (safe, but stuck) |
 
 ---
 
