@@ -21,7 +21,7 @@ MAPS="$WS/src/mapping_localization_pkg/slam_toolbox/maps"
 
 RECORD_TOPICS=(
   /cmd_vel /cmd_vel_joy /cmd_vel_mux /cmd_vel_rl /cmd_vel_safe /cmd_vel_smoothed
-  /collision_monitor_state /cosmos/decision /cosmos/goal_text /exploration/frontiers
+  /collision_monitor_state /cosmos/decision /cosmos/thoughts /cosmos/goal_text /exploration/frontiers
   /global_costmap/costmap /local_costmap/costmap /joy /map /mission/goal_pose
   /amcl_pose /odometry/filtered /people/keep_out /people/personal_space /plan /rl/route /rl/status
   /rosout /scan /supervisor/status /tf /tf_static

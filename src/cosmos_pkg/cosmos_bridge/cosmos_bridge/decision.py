@@ -66,6 +66,53 @@ EXPLORE_PROMPT: Final[str] = (
 )
 
 
+def scan_schema(max_items: int) -> dict[str, Any]:
+    """Answer schema for the scan: a caption and up to max_items named points."""
+    return {
+        "type": "object",
+        "properties": {
+            "scene": {"type": "string", "minLength": 10, "maxLength": 200},
+            "visible": {
+                "type": "array",
+                # Allowed an empty list, the model always gives one, even
+                # facing furniture; a forced guess must still be seen twice.
+                "minItems": 1,
+                "maxItems": max_items,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string", "minLength": 2, "maxLength": 40},
+                        "point": POINT_SCHEMA,
+                    },
+                    "required": ["name", "point"],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        "required": ["scene", "visible"],
+        "additionalProperties": False,
+    }
+
+
+#: Asked every decision while surveying a saved map, to fill the memory.
+SCAN_PROMPT: Final[str] = (
+    "You are the navigation reasoner of an indoor ground rover; this is its camera. "
+    "List up to {max_items} objects that are clearly visible, each with a short name "
+    "and the point on it in 0-1000 image coordinates [x, y]. Never guess. "
+    "Also give the scene: one sentence on what kind of place this is and what "
+    "is in it, e.g. 'kitchen corner with a fridge and a sink beside a doorway'."
+)
+
+
+#: Asked once per new target with thinking on, for people to read; the rover
+#: never acts on the answer.
+EXPLAIN_PROMPT: Final[str] = (
+    "You are the navigation reasoner of an indoor ground rover; this is its camera. "
+    "The rover was asked to go to {target}. In two or three sentences: is it in "
+    "view, and if not, where in a building like this would it most likely be?"
+)
+
+
 #: Image goals: the reference photo becomes a phrase for the text prompt.
 #: Matching photo against camera directly found the target in 4 of 14 rover
 #: frames; describing first and grounding the phrase found it in 10 of 14.
@@ -192,3 +239,118 @@ def _grid_point(point: Any) -> tuple[int, int]:
     ):
         raise DecisionError(f"point off the 0-{GRID} grid: {point!r}")
     return point[0], point[1]
+
+
+def parse_scan(text: str) -> tuple[str, list[tuple[str, tuple[int, int]]]]:
+    """Validate the reasoner's scan answer.
+
+    Args:
+        text: The message content returned by the server.
+
+    Returns:
+        The scene caption ("" if missing), and (name, grid point) for each
+        object listed, each name at most once.
+
+    Raises:
+        DecisionError: If the text is not JSON or breaks the schema.
+    """
+    try:
+        raw = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise DecisionError(f"not JSON: {exc}") from exc
+    if not isinstance(raw, dict) or not isinstance(raw.get("visible"), list):
+        raise DecisionError(f"unexpected answer: {raw!r}")
+    seen: dict[str, tuple[int, int]] = {}
+    for item in raw["visible"]:
+        if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+            raise DecisionError(f"unexpected item: {item!r}")
+        seen.setdefault(item["name"].strip().lower(), _grid_point(item.get("point")))
+    scene = raw.get("scene")
+    return (scene.strip() if isinstance(scene, str) else ""), list(seen.items())
+
+
+#: Asked when the target is not in view. Text only: the remembered places are
+#: the evidence. Measured in sim: a ranked top 3 led to the target 8 of 13
+#: times against 6 for a single pick, at the same ~1.2 s.
+RECALL_PROMPT: Final[str] = (
+    "A home rover must find: {target}. It is not in view. Places the rover "
+    "remembers:\n{places}\n"
+    "List the 3 numbered places, best first, most likely to have {target} or be "
+    "next to it. Prefer an object whose name or colour matches; otherwise a view "
+    "whose description mentions it or a likely room."
+)
+
+RECALL_MAX = 3  # places ranked per answer
+
+
+def recall_schema(count: int) -> dict[str, Any]:
+    """Answer schema for recall: up to RECALL_MAX place numbers, best first."""
+    return {
+        "type": "object",
+        "properties": {
+            "places": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": RECALL_MAX,
+                "items": {"type": "integer", "minimum": 0, "maximum": count - 1},
+            }
+        },
+        "required": ["places"],
+        "additionalProperties": False,
+    }
+
+
+def parse_recall(text: str, count: int) -> list[int]:
+    """Validate the recall answer.
+
+    Args:
+        text: The reasoner's JSON answer.
+        count: How many places it was shown.
+
+    Returns:
+        The chosen places' indices, best first, each once.
+
+    Raises:
+        DecisionError: If the text is not JSON or a number is out of range.
+    """
+    try:
+        raw = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise DecisionError(f"not JSON: {exc}") from exc
+    picks = raw.get("places") if isinstance(raw, dict) else None
+    if not isinstance(picks, list) or not all(
+        isinstance(i, int) and not isinstance(i, bool) and 0 <= i < count for i in picks
+    ):
+        raise DecisionError(f"unexpected answer: {raw!r}")
+    return list(dict.fromkeys(picks))
+
+
+#: Asked once per mission before the target counts as found: the pointing
+#: answer always names some object, and in sim it named the wrong one often.
+VERIFY_PROMPT: Final[str] = (
+    "This is a ground rover's camera. Is {target} clearly visible in this image? "
+    "Answer false if you are not sure or it is only something similar."
+)
+
+VERIFY_SCHEMA: Final[dict[str, Any]] = {
+    "type": "object",
+    "properties": {"present": {"type": "boolean"}},
+    "required": ["present"],
+    "additionalProperties": False,
+}
+
+
+def parse_verify(text: str) -> bool:
+    """Validate the verify answer.
+
+    Raises:
+        DecisionError: If the text is not JSON or breaks the schema.
+    """
+    try:
+        raw = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise DecisionError(f"not JSON: {exc}") from exc
+    present = raw.get("present") if isinstance(raw, dict) else None
+    if not isinstance(present, bool):
+        raise DecisionError(f"unexpected answer: {raw!r}")
+    return present

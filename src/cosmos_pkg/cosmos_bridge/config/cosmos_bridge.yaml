@@ -68,3 +68,29 @@ cosmos_bridge:
     localization_pose_topic: "/amcl_pose"   # geometry_msgs/PoseWithCovarianceStamped
     localized_position_std: 0.25            # m, x or y standard deviation (amcl_recovery's max_position_std)
     localized_yaw_std: 0.15                 # rad (8.6 deg) (amcl_recovery's max_yaw_std)
+    localized_updates: 5    # tight AMCL updates in a row first; each needs ~0.1 m or 0.1 rad of motion
+    arrival_looks: 3        # decisions the camera gets at an unconfirmed goal before it counts as gone
+    recall_thinking: false  # let the reasoner think before choosing a remembered place; slower
+    recall_timeout: 30.0    # s to wait for that choice; thinking can take 10-20 s
+
+    # Voice moves ("take a left", "go back a bit") run through Nav2's spin and
+    # drive_on_heading, so the collision monitor still checks them.
+    move_speed: 0.15            # m/s for a short drive
+    move_time_allowance: 20.0   # s a move may take before Nav2 aborts it
+
+    # Thinking: once per new target, a slow thinking-on request whose text goes
+    # to thoughts_topic for people to read. The rover never acts on it.
+    explain: true
+    explain_timeout: 30.0       # s; thinking is many times slower than a decision
+    thoughts_topic: "/cosmos/thoughts"   # JSON: target, latency, thinking, answer
+
+    # Survey: on a saved map (memory_file set) "explore" visits spots spread
+    # over the reachable free space, since the map has no frontiers, and asks
+    # the reasoner each decision to name the objects it sees, in its own words.
+    # An object two agreeing looks place within sighting_radius is saved, if
+    # localized; people, walls and floors never are (memory.py).
+    map_topic: "/map"            # nav_msgs/OccupancyGrid, latched, from map_server
+    scan_max_items: 3            # objects named per frame; each adds ~1 s (~21 tokens at ~23 tokens/s)
+    scan_timeout: 10.0           # s; a 3-object answer takes about 3 s, longer while thinking runs
+    survey_spacing: 1.5          # m between neighbouring survey spots
+    survey_clearance: 0.5        # m from a spot to the nearest wall or unknown cell

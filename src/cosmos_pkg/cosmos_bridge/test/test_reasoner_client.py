@@ -96,3 +96,25 @@ def test_a_goal_photo_is_described_as_a_phrase() -> None:
         client._session, "post", return_value=reply('{"target":"the red crate."}')
     ):
         assert client.describe(b"jpeg") == "the red crate"
+
+
+def test_explain_asks_for_thinking_and_free_text() -> None:
+    body = ReasonerClient("http://x", "m", 1.0).explain_body(b"jpg", "the shredder")
+    assert body["chat_template_kwargs"] == {"enable_thinking": True}
+    assert "response_format" not in body
+    assert "the shredder" in body["messages"][0]["content"][1]["text"]
+
+
+def test_scan_asks_for_at_least_one_object() -> None:
+    body = ReasonerClient("http://x", "m", 1.0).scan_body(b"jpg", 6)
+    visible = body["response_format"]["json_schema"]["schema"]["properties"]["visible"]
+    assert visible["minItems"] == 1 and visible["maxItems"] == 6
+
+
+def test_recall_is_text_only_and_bounded() -> None:
+    body = ReasonerClient("http://x", "m", 1.0).recall_body("mug", ["a", "b"], False)
+    assert isinstance(body["messages"][0]["content"], str)
+    assert "0: a\n1: b" in body["messages"][0]["content"]
+    places = body["response_format"]["json_schema"]["schema"]["properties"]["places"]
+    assert places["items"]["maximum"] == 1 and places["maxItems"] == 3
+    assert body["chat_template_kwargs"] == {"enable_thinking": False}

@@ -72,3 +72,33 @@ def test_a_photo_description_is_trimmed() -> None:
 def test_a_blank_description_is_rejected() -> None:
     with pytest.raises(DecisionError):
         parse_target_name('{"target":" . "}')
+
+
+def test_scan_keeps_each_name_once() -> None:
+    from cosmos_bridge.decision import DecisionError, parse_scan
+
+    text = (
+        '{"scene": " a kitchen ", "visible": [{"name": "Red Chair", "point": [10, 20]},'
+        ' {"name": "red chair", "point": [1, 2]}]}'
+    )
+    assert parse_scan(text) == ("a kitchen", [("red chair", (10, 20))])
+    assert parse_scan('{"visible": []}') == ("", [])
+    with pytest.raises(DecisionError):
+        parse_scan('{"visible": [{"point": [1, 2]}]}')
+
+
+def test_recall_answer_is_a_ranked_list() -> None:
+    from cosmos_bridge.decision import DecisionError, parse_recall
+
+    assert parse_recall('{"places": [2, 0, 2]}', 3) == [2, 0]
+    for bad in ('{"places": [3]}', '{"places": [true]}', '{"place": 1}', "nope"):
+        with pytest.raises(DecisionError):
+            parse_recall(bad, 3)
+
+
+def test_verify_answer_is_a_boolean() -> None:
+    from cosmos_bridge.decision import DecisionError, parse_verify
+
+    assert parse_verify('{"present": false}') is False
+    with pytest.raises(DecisionError):
+        parse_verify('{"present": "yes"}')

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 Point = tuple[float, float]
@@ -31,6 +31,13 @@ class Mission:
         rival: A single sighting elsewhere, waiting for a second to agree.
         blocked: A target position given up on, and the time it may be
             tried again, seconds.
+        looks: Frames left to confirm the target after arriving at a goal
+            that only one sighting (or memory) backed; 0 when not looking.
+        tried: Remembered places already driven to for this target, so a
+            failed one is not chosen again.
+        recall_spent: Memory has nothing left that could hold the target.
+        verified: The reasoner confirmed, asked directly, that the target is
+            what it pointed at.
     """
 
     sighting_radius: float = 1.5
@@ -42,6 +49,10 @@ class Mission:
     sightings: int = 0
     rival: Point | None = None
     blocked: tuple[Point, float] | None = None
+    looks: int = 0
+    tried: list[Point] = field(default_factory=list)
+    recall_spent: bool = False
+    verified: bool = False
 
     def start(self, target: str, kind: Kind = "goto") -> None:
         """Replaces the target; an empty one ends the mission."""
@@ -49,12 +60,26 @@ class Mission:
         self.kind = kind
         self.number += 1
         self.blocked = None
+        self.tried, self.recall_spent, self.verified = [], False, False
         self.forget()
 
     def forget(self) -> None:
         """Drops what was seen, so the search starts again."""
         self.goal = self.seen = self.rival = None
-        self.sightings = 0
+        self.sightings = self.looks = 0
+
+    def look_on_arrival(self, frames: int) -> None:
+        """Arrived unconfirmed: keep the sighting and let the camera look.
+
+        The goal is cleared, so the same arrival cannot be reported twice.
+        """
+        self.goal = None
+        self.looks = frames
+
+    def missed_look(self) -> bool:
+        """Counts a frame without the target; True when looking is over."""
+        self.looks = max(self.looks - 1, 0)
+        return self.looks == 0
 
     @property
     def confirmed(self) -> bool:
@@ -80,7 +105,7 @@ class Mission:
             return False
         else:
             self.sightings = 1
-        self.seen, self.rival = at, None
+        self.seen, self.rival, self.looks = at, None, 0
         return True
 
     def give_up(self, until: float) -> None:

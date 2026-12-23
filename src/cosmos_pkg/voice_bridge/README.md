@@ -40,7 +40,8 @@ The words are parsed by `cosmos_bridge/commands.py`; the full table is in
 | Say | Result |
 |---|---|
 | "go to the red crate", "rover, find the blue bin" | target set |
-| "explore", "go home" | explore frontiers, or drive back to the first goal's start |
+| "explore", "go home" | explore frontiers, or drive back to where the bridge started |
+| "take a left", "rotate 360", "go back a bit" | a fixed move, through the collision monitor |
 | "stop", "cancel", "okay, stop" | target cleared, mission cancelled |
 | anything else | logged on `/voice/transcript`, not sent |
 

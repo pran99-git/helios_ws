@@ -55,7 +55,8 @@ see the umbrella [README](../README.md).
 | `cosmos_bridge/grounding.py` | Grid to pixel, depth sampling, back-projection, standoff, ray heading | no |
 | `cosmos_bridge/exploration.py` | Frontier choice and the commitment to one frontier | no |
 | `cosmos_bridge/mission.py` | The current target, its sightings, and when it is reached | no |
-| `cosmos_bridge/memory.py` | Confirmed objects per saved map, on disk; the localized check | no |
+| `cosmos_bridge/memory.py` | Confirmed objects per saved map, on disk; the localized check; which named objects to keep | no |
+| `cosmos_bridge/survey.py` | Spots to visit on a saved map, where "explore" has no frontiers | no |
 | `cosmos_bridge/commands.py` | Typed or spoken words to a command; shared with `voice_bridge` | no |
 | `cosmos_bridge/send_goal.py` | CLIs `send_goal` and `send_goal_image`: send until acknowledged | yes |
 | `config/cosmos_bridge.yaml` | Every parameter, commented, with units | |
@@ -74,10 +75,13 @@ see the umbrella [README](../README.md).
 | `/zed/zed_node/rgb/color/rect/camera_info` | `sensor_msgs/CameraInfo` | in |
 | `/supervisor/status` | `std_msgs/String` | in, JSON; `reached` ends the mission, `waiting`/`stopped` drops the goal |
 | `/amcl_pose` | `geometry_msgs/PoseWithCovarianceStamped` | in; whether the pose is certain enough for memory |
+| `/map` | `nav_msgs/OccupancyGrid` | in, latched; survey spots on a saved map |
 | `/exploration/frontiers` | `geometry_msgs/PoseArray` | in, from `frontier_detector` |
 | `/exploration/frontier_edges` | `std_msgs/Float32MultiArray` | in, metres, same order as the poses |
 | `/mission/goal_pose` | `geometry_msgs/PoseStamped` | out, map frame; non-finite position = cleared |
 | `/cosmos/decision` | `std_msgs/String` | out, JSON per decision, also logged |
+| `/cosmos/thoughts` | `std_msgs/String` | out, JSON: Cosmos's thinking and answer per target, and each recall ranking |
+| `spin`, `drive_on_heading` | `nav2_msgs` actions | client; voice moves, run by Nav2's behavior_server |
 
 A decision report:
 
@@ -109,15 +113,28 @@ dropped first, so "okay, stop" is a stop.
 | Kind | Starts with | Example | Result |
 |---|---|---|---|
 | stop | stop, halt, hold, wait, pause, cancel, abort, stand down, never mind, freeze, don't move; or just "top"; or empty text | "cancel that" | target cleared, goal cancelled |
-| explore | explore | "explore the room" | frontiers, widest first, no reasoner |
-| home | go, come, head, drive or return (+ back, to) + home or start; whole sentence | "go back to start" | drive to where the rover stood at its first goal |
-| goto | go to, go find, drive to, head to, navigate to, take me to, find, look for, search for | "find the blue bin please" | target `the blue bin` |
-| anything else | | "the door" | the text itself is the target |
+| explore | explore | "explore the room" | mapping: frontiers, widest first. Saved map (`--map`): survey that fills memory |
+| home | go, come, head, drive or return (+ back, to) + home or start; whole sentence | "go back to start" | drive to where the rover stood at start-up |
+| turn | take a / turn / go + left or right (+ slightly); rotate, spin, rotate 360; turn around | "take a left" | turn on the spot: 90 deg, 30 deg if "slightly", 360 or 180 deg |
+| drive | go back, back up, reverse, go forward (+ a bit) | "back up a bit" | 0.30 m, or 0.15 m with "a bit" |
+| goto | go, go to, go and find, go and look for, (go) stand next to, find, look for, ... | "go and find the trash can" | target `the trash can`; "it" means the current target |
+| anything else | | "the door" | ignored: the mission carries on and nothing is remembered |
+
+Several instructions in one message are split at commas and "then"; the last
+one wins, so "go to the shredder, go stand next to it" targets the shredder.
+`send_goal` adds "go to" to a bare name, so `send_goal the door` still works.
+
+**Moves pause a mission.** The goal is cancelled, Nav2's `spin` or
+`drive_on_heading` runs it (`cmd_vel_nav`, so the collision monitor still
+checks it), then the same goal is sent again. With something inside the
+monitor's 0.25 m box the move is refused like any other autonomy: that is
+joystick work. When the supervisor gives up (`waiting` or `stopped`) the
+decision says "rover needs help" and suggests a move.
 
 Stopping is matched generously and going strictly: a missed stop costs a
 repeat, a wrong goal sends the rover somewhere nobody asked for. "top" is a
-stop because Whisper hears a lone "stop" that way. `voice_bridge` drops the
-"anything else" row, so only typed text can name a bare target.
+stop because Whisper hears a lone "stop" that way. Directions ("go to the
+left") are never targets.
 
 **Name an object, not an instruction or a room.** The verb is stripped because
 it makes the reasoner claim things it cannot see. On 40 frames of a lab with
@@ -135,7 +152,7 @@ no fridge, kitchen or drawing room, sightings claimed:
 |---|---|
 | New text or photo goal | Replaces any earlier one; an answer still in flight is dropped |
 | Target reached (supervisor `reached`, or within the standoff) after **two agreeing sightings** | Target cleared; the rover stays put |
-| Target reached after one sighting only | Treated as a false sighting; the search goes on |
+| Target reached after one sighting (or from memory) only | The camera gets `arrival_looks` (3) decisions; seen again confirms, else the search goes on |
 | Target out of view, or no valid depth, after a sighting | Keeps driving to where it was last seen |
 | Target out of view, or no valid depth, never seen | Explores (below) |
 | One sighting far from a confirmed target | Ignored until a second one agrees |
@@ -143,9 +160,8 @@ no fridge, kitchen or drawing room, sightings claimed:
 | "explore" | Frontiers, widest first. Ends in place once none is left for `explore_finish_delay` (10 s); the note counts places given up on |
 | "go home" | Drives home; no reasoner and no sighting needed. Without a home yet, the mission is cleared |
 
-Home is the map pose when the bridge got its first goal, held in memory:
-restarting the bridge forgets it, and it moves with the map if localization
-is lost. "explore" starts with a clean list, so places given up on earlier are
+Home is the map pose where the bridge started, set once the map transform
+exists: restarting the bridge moves it to wherever the rover stands then. "explore" starts with a clean list, so places given up on earlier are
 tried again.
 
 ## Image goals: a photo becomes a phrase
@@ -173,6 +189,11 @@ wooden crate").
         ├─ target seen before ──► keep driving to where it was last seen
         │
         ├─ in memory, and localized ──► drive to the remembered spot
+        │
+        ├─ recall: Cosmos ranks the remembered places (objects and captioned views)
+        │          for the target, text only ──► drive to the best untried one
+        │
+        ├─ saved map, memory spent ──► tour the survey spots until seen
         │
         ├─ committed to a frontier, reachable, still there, under 60 s ──► keep it
         │
@@ -216,20 +237,91 @@ for an object in it drives to the remembered spot even after a restart.
                                                          │
  "go to the fridge", not in view, localized ◄────────────┘
         └─► goal at the remembered spot ──► camera confirms ──► arrived
-                                       └──► not there ──► entry deleted, search
+                                       └──► 3 looks, not seen ──► entry deleted, search
 ```
 
 | Rule | Why |
 |---|---|
-| Saved and used only while `/amcl_pose` is under 0.25 m and 0.15 rad | A wrong pose would save, or drive to, a wrong spot; AMCL starts wrong about 1 in 5 |
+| Saved and used only after 5 `/amcl_pose` updates in a row under 0.25 m and 0.15 rad | AMCL's start-up pose is seeded tight, and it updates only after ~0.1 m of motion; a run of updates means the laser agrees |
 | A remembered spot counts as one sighting | Arrival still needs the camera to see it |
 | "My fridge", "the fridge" and "fridge" are one entry; the newest wins | Spoken goals vary |
 | Off when `memory_file` is empty, the default | Positions only mean something on the map they were saved on |
 
+### Filling memory: "explore" on a saved map is a survey
+
+A saved map has no frontiers, so on `--map` runs "explore" tours it instead
+(`survey.py`), and every decision asks Cosmos to name the objects it sees:
+
+```
+ "explore" ──► spots 1.5 m apart over the free space the rover can reach
+                 │   (0.5 m from walls; nearest spot next; 60 s each at most)
+                 ▼
+ each decision: "list up to 3 objects that are clearly visible"
+                 │   named in Cosmos's own words, with a point each
+                 ▼
+ point + depth ──► map position ──► 2 looks within 1.5 m, localized ──► saved
+```
+
+| Rule | Why |
+|---|---|
+| People, walls, floors, lights and windows are never saved (by the name's last word) | People move; the rest are everywhere and useless as goals |
+| Names over 4 words are dropped | Those are descriptions, not objects |
+| A goal finds an entry with the same last word if no exact match, newest first | "document shredder" finds "paper shredder" |
+| An item is saved on its second agreeing look | One look can be a false sighting |
+| Spots the rover cannot reach are skipped after the supervisor gives up | Same as frontiers |
+
 | Known gap | Why |
 |---|---|
-| Only goal targets are remembered | "Explore" asks Cosmos about nothing, so it saves nothing yet |
-| No search on a saved map | AMCL's fixed map has no frontiers, so a missing object ends as not found |
+| Two objects of one kind (two chairs) overwrite each other | One entry per name |
+| A wrong name (a box called "trash can") is saved like a right one | Only the camera check on arrival catches it |
+| Corners narrower than 1 m between walls get no spot | Spots keep 0.5 m clearance |
+| 3 survey spots in a row with no route end the survey with "rover needs help" | Usually a wrong map pose: fix it in RViz, then 'go back'. Nothing is saved after a no-route until a spot is reached |
+
+### Captions and recall: guessing where an unseen goal is
+
+Every scan also asks for one sentence about the whole scene. The memory file
+keeps those captions as views beside the objects:
+
+```
+ {"objects": {"fridge": [x, y, stamp]},
+  "views":   [[x, y, yaw, stamp, "a kitchen with a sink and a stove"]]}
+```
+
+```
+ "find where i can wash the dishes", no exact name in memory
+        └─► one text-only call: "rank the 3 places most likely to have it"
+               └─► drive to the best, then the next; each one tried once per goal
+ first sighting ──► one yes/no call on that frame: "is this the target?"
+               └─► no: forget the sighting and keep searching
+```
+
+| Rule | Why |
+|---|---|
+| A view within 0.75 m and 45 deg of a stored one replaces it; 60 views at most | Keeps the file small and the ranking prompt short |
+| One ranking per goal, top 3 | Re-ranking every decision hops between places; a single pick was right less often |
+| Goals snap to the nearest spot with 0.35 m of room, within 1 m | A remembered spot in a corner has no valid path |
+| Vague words ("somewhere", "something") are never saved as names | A goal phrase confirmed by mistake would pollute memory |
+| `recall_thinking` off by default | With thinking, one ranking took over 100 s on the Orin |
+
+### Without a saved map: memory on the go
+
+While mapping, "explore" follows frontiers and still scans and captions every
+decision, so objects and views are saved as the map grows. Point
+`localization_pose_topic` at slam_toolbox's `/pose` and set `memory_file`.
+Positions stay valid only for that map.
+
+## Thinking: what Cosmos says about a goal
+
+The decision loop runs with thinking off (fast, fixed JSON). For people to
+read, each new target also gets one slow request with thinking on, in its own
+callback, and the result goes to `/cosmos/thoughts`:
+
+```
+ros2 topic echo /cosmos/thoughts --field data
+{"target": "the shredder", "latency": 9.4, "thinking": "...", "answer": "..."}
+```
+
+The rover never acts on it. `explain: false` turns it off.
 
 ## Design choices
 

@@ -59,3 +59,24 @@ def test_home_needs_no_sighting_to_count_as_reached() -> None:
     assert mission.confirmed and mission.arrived([0.1, 0.2])
     mission.start("the door")
     assert not mission.confirmed
+
+
+def test_unconfirmed_arrival_looks_before_giving_up() -> None:
+    mission = Mission()
+    mission.start("trash can")
+    mission.sight((1.0, 1.0))
+    mission.goal = (0.5, 0.5)
+    mission.look_on_arrival(2)
+    assert not mission.arrived([0.5, 0.5])  # no second arrival report
+    assert mission.seen == (1.0, 1.0)
+    mission.sight((1.1, 1.0))
+    assert mission.confirmed and mission.looks == 0
+
+
+def test_looking_ends_after_the_given_frames() -> None:
+    mission = Mission()
+    mission.start("chair")
+    mission.sight((1.0, 1.0))
+    mission.look_on_arrival(2)
+    assert not mission.missed_look()
+    assert mission.missed_look()

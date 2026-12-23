@@ -16,7 +16,7 @@ supervisor, Cosmos, frontiers), each layer in its own tmux window:
 | Command | Does |
 |---|---|
 | `./launch.sh` | starts every layer in order, waiting for each, then attaches |
-| `./launch.sh --map myhome` | AMCL on the saved map `myhome` instead of mapping, with object memory (no exploration) |
+| `./launch.sh --map myhome` | AMCL on the saved map `myhome` instead of mapping, with object memory; "explore" surveys the map to fill it |
 | `./launch.sh --record` | also records a bag, raw depth included, to `datasets/cosmos_runs/` |
 | `./launch.sh --rviz` | also opens Nav2's RViz |
 | `./launch.sh stop` | Ctrl+C to each layer, last first, then stops the Cosmos container |
@@ -620,7 +620,9 @@ Two commands need no object and no reasoner:
 
 ```bash
 ros2 run cosmos_bridge send_goal explore       # drive to every opening, then stay put (needs the frontier detector below)
-ros2 run cosmos_bridge send_goal go home       # back to where the rover got its first goal
+ros2 run cosmos_bridge send_goal go home       # back to where the bridge started
+ros2 run cosmos_bridge send_goal take a left   # moves: take a right, rotate 360, go back a bit
+ros2 topic echo /cosmos/thoughts --field data  # what Cosmos thinks about each new target
 ```
 
 Otherwise name an **object** ("the fridge"), not a room or a direction: the
@@ -664,6 +666,7 @@ ros2 launch voice_bridge voice_bridge.launch.py
 |---|---|
 | "go to the red crate", "rover, find the blue bin" | target set |
 | "explore", "go home" | the two commands above |
+| "take a left", "rotate 360", "go back a bit" | a fixed move; pauses and then resumes a mission |
 | "stop", "okay, stop", "cancel" | target cleared, mission cancelled |
 | anything else | logged on `/voice/transcript`, ignored |
 

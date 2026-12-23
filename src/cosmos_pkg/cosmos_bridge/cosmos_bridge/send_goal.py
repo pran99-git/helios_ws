@@ -18,7 +18,7 @@ import rclpy
 from sensor_msgs.msg import CompressedImage
 from std_msgs.msg import String
 
-from cosmos_bridge.commands import IMAGE_RECEIPT, receipt
+from cosmos_bridge.commands import IMAGE_RECEIPT, parse_command, receipt
 
 TIMEOUT = 10.0  # s to wait for the bridge's acknowledgement
 RESEND_PERIOD = 0.5  # s between attempts
@@ -65,6 +65,8 @@ def main() -> None:
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     text = " ".join(sys.argv[1:]).strip()
+    if parse_command(text).kind == "ignore":
+        text = f"go to {text}"  # a bare name, as in "send_goal the black chair"
     send("/cosmos/goal_text", String(data=text), receipt(text))
 
 
