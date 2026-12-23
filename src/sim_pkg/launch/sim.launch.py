@@ -18,6 +18,8 @@ Every node runs on simulated time (/clock from Gazebo).
 
   ros2 launch sim_pkg sim.launch.py
   ros2 launch sim_pkg sim.launch.py gui:=false x:=5.0 y:=-2.0 yaw:=1.57
+  ros2 launch sim_pkg sim.launch.py \
+      world:=$(ros2 pkg prefix sim_pkg)/share/sim_pkg/worlds/small_house/small_house.world
 """
 
 import os
@@ -115,6 +117,11 @@ def generate_launch_description() -> LaunchDescription:
             # this path; without it Gazebo draws the robot without visuals.
             AppendEnvironmentVariable(
                 "GZ_SIM_RESOURCE_PATH", os.path.dirname(description)
+            ),
+            # model:// URIs of the small house world.
+            AppendEnvironmentVariable(
+                "GZ_SIM_RESOURCE_PATH",
+                os.path.join(sim, "worlds", "small_house", "models"),
             ),
             OpaqueFunction(function=_gazebo),
             Node(

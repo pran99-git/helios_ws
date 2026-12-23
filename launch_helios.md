@@ -69,6 +69,7 @@ ros2 launch sim_pkg stack.launch.py rviz:=true       # 4+5. slam_toolbox + Nav2
 | RL in an unknown room | `stack.launch.py rl:=true` |
 | Exploration | `stack.launch.py explore:=true` (starts `rl_supervisor` too) |
 | Gamepad | add `joy:=true` |
+| Furnished house, no saved map | see [`sim_pkg`](src/sim_pkg/README.md#run): the world is copied in, not in git |
 
 Goals go to the same topics as on the rover. Ctrl-C both terminals to stop,
 and check `ps -eo args | grep "gz sim"` is empty before the next run.

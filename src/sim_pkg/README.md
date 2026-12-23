@@ -194,7 +194,14 @@ instance with `mapper:=none nav:=false`.
 | Exploration | `stack.launch.py explore:=true` |
 | Spawn elsewhere | `sim.launch.py x:=7.0 y:=-2.0 yaw:=3.14` |
 | No Gazebo window | `sim.launch.py gui:=false` |
+| Furnished house, no saved map | `sim.launch.py gui:=false world:=$(ros2 pkg prefix sim_pkg)/share/sim_pkg/worlds/small_house/small_house.world`, then `stack.launch.py mapper:=slam_toolbox rl:=true` |
 | Test with a person source | `sim.launch.py people:=true`, plus something publishing `/zed/zed_node/obj_det/objects` and `person_obstacles` |
+
+**The house world is not in git** (63 MB). Copy `small_house.world`,
+`models/` and `photos/` from the `easynav_playground_kobuki_worlds` package
+of EasyNavigation's `easynav_playgrounds` (MIT-0) into `worlds/small_house/`,
+then rebuild. Its map, `maps/small_house.yaml`, is in git. Start the house
+headless and open the window with `gz sim -g`: launching it with the GUI hangs.
 
 Goals go to the same topics as on the rover:
 

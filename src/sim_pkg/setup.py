@@ -15,7 +15,15 @@ setup(
         (os.path.join("share", package_name, "launch"), glob("launch/*.launch.py")),
         (os.path.join("share", package_name, "config"), glob("config/*.yaml")),
         (os.path.join("share", package_name, "urdf"), glob("urdf/*.xacro")),
-        (os.path.join("share", package_name, "worlds"), glob("worlds/*.sdf")),
+        # Worlds keep their folder layout: small_house/ carries its own models.
+        *[
+            (
+                os.path.join("share", package_name, root),
+                [os.path.join(root, f) for f in files],
+            )
+            for root, _, files in os.walk("worlds")
+            if files
+        ],
         (os.path.join("share", package_name, "maps"), glob("maps/*")),
     ],
     install_requires=["setuptools"],

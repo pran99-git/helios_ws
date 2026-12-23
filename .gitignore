@@ -53,3 +53,5 @@ src/rl_pkg/rl_sim/assets/meshes/
 # Training runs: checkpoints, tensorboard logs and saved policies.
 src/rl_pkg/rl_sim/runs/
 
+src/sim_pkg/worlds/small_house
+
