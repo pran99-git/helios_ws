@@ -212,6 +212,9 @@ Heights are z in `odom`. The EKF runs `two_d_mode`, so odom z = 0 is the
 - **`min_obstacle_height: -0.040`** (ZED source) is the value to tune first.
   It sits 36 mm above the floor. Raise it toward 0 if stereo noise paints the
   floor; lower it toward -0.076 to catch flatter objects.
+- **`zed_clearing`** reads the same cloud without the height band and only
+  clears. Nav2 height-filters a cloud before clearing too, so without the floor
+  and upper points, stale marks over open floor would stay forever.
 - **2.5 m ZED range**: stereo depth error grows with the square of distance,
   and further out noise would mark phantom obstacles.
 - **`people_layer`** is a separate layer so the 6 m clearing ring can wipe it
