@@ -15,7 +15,7 @@ supervisor, Cosmos, frontiers), each layer in its own tmux window:
 
 | Command | Does |
 |---|---|
-| `./launch.sh` | starts every layer in order, waiting for each, then attaches |
+| `./launch.sh` | starts every layer in order, waiting for each, then attaches; maps with slam_toolbox and saves memory to a fresh `maps/live_<time>.objects.json` |
 | `./launch.sh --map myhome` | AMCL on the saved map `myhome` instead of mapping, with object memory; "explore" surveys the map to fill it |
 | `./launch.sh --record` | also records a bag, raw depth included, to `datasets/cosmos_runs/` |
 | `./launch.sh --rviz` | also opens Nav2's RViz |

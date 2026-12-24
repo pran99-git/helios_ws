@@ -3,7 +3,7 @@
 # order launch_helios.md gives. Each layer waits until the one before it is up.
 #
 #   ./launch.sh             start and attach (mapping with slam_toolbox)
-#   ./launch.sh --map NAME  AMCL on saved map NAME instead, with object memory
+#   ./launch.sh --map NAME  AMCL on saved map NAME instead, with its object memory
 #   ./launch.sh --record    also record a bag to datasets/cosmos_runs/
 #   ./launch.sh --rviz      also open Nav2's RViz
 #   ./launch.sh stop        stop everything, last layer first
@@ -146,7 +146,8 @@ if [[ -n $MAP ]]; then
 else
   start map "ros2 launch mapping_localization_pkg slam_toolbox.launch.py rviz:=false"
   wait_for "slam_toolbox" 60 has_topic /map
-  MEMORY=""
+  # A fresh file per mapping run: positions only hold on the map being built now.
+  MEMORY="memory_file:=$MAPS/live_$(date +%Y%m%d_%H%M%S).objects.json localization_pose_topic:=/pose"
 fi
 
 start nav2 "ros2 launch navigation_pkg navigation.launch.py rviz:=$RVIZ"

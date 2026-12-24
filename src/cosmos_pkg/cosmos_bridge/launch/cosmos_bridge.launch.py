@@ -32,7 +32,12 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument(
                 "memory_file",
                 default_value="",
-                description="Object memory beside a saved map; empty turns it off.",
+                description="Object memory file; empty turns it off.",
+            ),
+            DeclareLaunchArgument(
+                "localization_pose_topic",
+                default_value="/amcl_pose",
+                description="Pose that gates memory: /amcl_pose, or /pose from slam_toolbox.",
             ),
             Node(
                 package="cosmos_bridge",
@@ -40,7 +45,12 @@ def generate_launch_description() -> LaunchDescription:
                 name="cosmos_bridge",
                 parameters=[
                     LaunchConfiguration("params_file"),
-                    {"memory_file": LaunchConfiguration("memory_file")},
+                    {
+                        "memory_file": LaunchConfiguration("memory_file"),
+                        "localization_pose_topic": LaunchConfiguration(
+                            "localization_pose_topic"
+                        ),
+                    },
                 ],
                 output="screen",
             ),

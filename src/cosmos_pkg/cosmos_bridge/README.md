@@ -60,7 +60,7 @@ see the umbrella [README](../README.md).
 | `cosmos_bridge/commands.py` | Typed or spoken words to a command; shared with `voice_bridge` | no |
 | `cosmos_bridge/send_goal.py` | CLIs `send_goal` and `send_goal_image`: send until acknowledged | yes |
 | `config/cosmos_bridge.yaml` | Every parameter, commented, with units | |
-| `launch/cosmos_bridge.launch.py` | The node with its parameters (`params_file`, `memory_file` override) | |
+| `launch/cosmos_bridge.launch.py` | The node with its parameters (`params_file`, `memory_file` and `localization_pose_topic` overrides) | |
 
 `Pose2D` and the angle helpers come from `rl_bridge.poses`, shared with the RL stack.
 
@@ -306,9 +306,10 @@ keeps those captions as views beside the objects:
 ### Without a saved map: memory on the go
 
 While mapping, "explore" follows frontiers and still scans and captions every
-decision, so objects and views are saved as the map grows. Point
-`localization_pose_topic` at slam_toolbox's `/pose` and set `memory_file`.
-Positions stay valid only for that map.
+decision, so objects and views are saved as the map grows. `./launch.sh`
+without `--map` does this: `memory_file` is a fresh `live_<time>.objects.json`
+and `localization_pose_topic` is slam_toolbox's `/pose`. Positions stay valid
+only for that map.
 
 ## Thinking: what Cosmos says about a goal
 
