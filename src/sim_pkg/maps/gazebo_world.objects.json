@@ -1,0 +1,278 @@
+{
+ "objects": {
+  "green object": [
+   1.3940942737349615,
+   0.7892101012557904,
+   1798046746.0937333
+  ],
+  "red object": [
+   1.8507009553563294,
+   -2.4080714512902293,
+   1798046724.5231912
+  ],
+  "yellow object": [
+   5.129233625082623,
+   -0.8405175356078969,
+   1798046804.9586504
+  ],
+  "black cylindrical object": [
+   6.5971006091365085,
+   2.1338789466645887,
+   1798046851.5865183
+  ],
+  "blue object": [
+   8.609420208215687,
+   3.5496883844575984,
+   1798046868.0495842
+  ],
+  "chair": [
+   8.5183434550747,
+   3.6422838585100825,
+   1798046875.4841778
+  ],
+  "red crate": [
+   1.5340026813716303,
+   -2.426089962203859,
+   1798056008.2419605
+  ],
+  "table": [
+   8.714068954607605,
+   4.017638724521021,
+   1798057408.3947468
+  ],
+  "pillar": [
+   -1.6894258581758466,
+   -1.9749663710859944,
+   1798057593.940532
+  ],
+  "trash bin": [
+   6.610682453494025,
+   2.1089205435278933,
+   1798054065.2430694
+  ],
+  "chair in far corner": [
+   8.284775610185266,
+   3.38998075619058,
+   1798057345.1679451
+  ]
+ },
+ "views": [
+  [
+   -0.24609455944186442,
+   0.794521987022578,
+   -0.08012070368073418,
+   1798046655.616866,
+   "corner of a building exterior with a small green structure, a brown door frame, and a dark grey wall,"
+  ],
+  [
+   -0.41179955679065094,
+   0.7212956288093054,
+   -2.1618792039936428,
+   1798046663.2719123,
+   "Indoor space with a doorway, a green object, and a yellow object, possibly a room with a doorway, a green object, and a yellow object, possibly a room with a doorway, a green object, a grey wall, and,"
+  ],
+  [
+   -1.1117818345877473,
+   0.6544947483488603,
+   -3.1246705044026375,
+   1798046670.7062576,
+   "corner of a building exterior with a vertical post, brown wall on the left, green wall on the right, and a light blue sky above, with a white ground surface, this is a building corner with a vertical"
+  ],
+  [
+   -1.2766678906487576,
+   0.24937998739892733,
+   -1.8163647924917012,
+   1798046676.6097376,
+   "Indoor space with a green wall and a brown floor, with a white object in the lower left corner."
+  ],
+  [
+   -1.3164124168890758,
+   -0.6014363745676167,
+   -1.6589574928141497,
+   1798046683.097458,
+   "Indoor space with two walls, one with a door, and a floor, ceiling, and a central column, skybox, and a door,"
+  ],
+  [
+   -0.7953329791513566,
+   -0.8067727739100914,
+   -0.20623603004288774,
+   1798046690.0576231,
+   "Indoor space with a large dark brown wall on the left, a light green wall on the right, and a tall grey cylindrical object in the center, with a light purple floor."
+  ],
+  [
+   0.04925861459500007,
+   -0.8592785646589078,
+   -0.08718694475137745,
+   1798046697.1981404,
+   "Indoor space with a doorway, a red object, and a green object, there is a large open area with a doorway leading to another room, a red object on the right side, and a green object on the left side."
+  ],
+  [
+   0.13259933944327146,
+   -2.0812468536468502,
+   -1.456678200746468,
+   1798046709.8437965,
+   "Indoor space with a red object, grey floor, and grey walls, no visible exit, no text, no people, no dynamic objects"
+  ],
+  [
+   0.5257985554252491,
+   -1.9297778357211421,
+   0.4660505484470562,
+   1798046717.6049867,
+   "empty room with a dark wall and a red object on the left side, a light floor, and a white ceiling, the ground rover is positioned on the floor and is facing the wall, the red object is partially in it"
+  ],
+  [
+   1.8178006774914632,
+   -0.22408584126542253,
+   1.37334728793293,
+   1798046738.4835784,
+   "Indoor space with a doorway leading to another room, a small blue object on a distant surface, and a green dot on the ground."
+  ],
+  [
+   2.1219573733930504,
+   1.20133278513377,
+   1.5798779023581715,
+   1798046751.8970995,
+   "Minimalist indoor space with plain walls and floor, no distinct features visible."
+  ],
+  [
+   1.8365682130582381,
+   2.0720633788634077,
+   2.049243015344495,
+   1798046759.7115057,
+   "corner of a room with a wall meeting a ceiling, a wall with a door frame on the right, and a plain ceiling, a floor with a door frame on the right side and a plain ceiling, a floor with a door frame,"
+  ],
+  [
+   0.4752059011818006,
+   2.2431369898395723,
+   -3.137551733364153,
+   1798046772.1895828,
+   "Indoor space with a wooden table and a blue chair, no walls or floor visible."
+  ],
+  [
+   0.47641892205769304,
+   2.2822333981520737,
+   1.8616923768210436,
+   1798046778.5763576,
+   "An outdoor area with a covered walkway supported by brown pillars and blue pillars, with a plain background and ground."
+  ],
+  [
+   0.5964254022658224,
+   2.276120458958485,
+   0.6658487638342941,
+   1798046783.8867888,
+   "A blue rover is positioned on a concrete floor, with a grey wall and a blue pillar in the background."
+  ],
+  [
+   1.2238873875660032,
+   2.1390054222615604,
+   -0.366089695939185,
+   1798046790.3958516,
+   "corner of a building exterior with two walls meeting at a right angle, one dark grey and one dark brown, with a light blue sky above and a white baseboard at the bottom, the ground is not visible."
+  ],
+  [
+   1.9170007835126173,
+   1.6201242617999025,
+   -0.8304737442851068,
+   1798046797.76927,
+   "A simple indoor scene with a large dark grey wall on the left, a brown rectangular frame structure in the center, and a yellow and grey object beneath it on a light surface."
+  ],
+  [
+   2.326749884884006,
+   0.9472778107954115,
+   -0.8172131560917338,
+   1798046804.9553995,
+   "Indoor space with a doorway leading to another room, a yellow object on the floor, and a red object on the right side."
+  ],
+  [
+   3.1818271637505853,
+   0.6043432936296256,
+   0.18896571402067397,
+   1798046813.1366732,
+   "Indoor ground rover navigation area with multiple colored walls and a white floor, featuring a dark grey wall with a vertical brown line on the right side and a light grey wall with a vertical brown-f"
+  ],
+  [
+   4.648021177333129,
+   2.0671301237741955,
+   0.902069222942292,
+   1798046836.4635417,
+   "Indoor space with a blue chair and a black cylindrical object against a wall, with a large dark blue wall on the left and a brown wall on the right, with a white floor."
+  ],
+  [
+   5.379100234355785,
+   1.9913623706806631,
+   -0.2726454349937398,
+   1798046844.4650319,
+   "Indoor space with a large dark grey wall on the left, a brown wall on the right, and a blue object on a stand in the middle, there is a large open space with a white floor."
+  ],
+  [
+   6.107058953480284,
+   1.6039671105877933,
+   -0.47571085925318324,
+   1798046851.5821116,
+   "Empty room, possibly a warehouse or large storage area, with a blue desk and a black cylindrical object in the center."
+  ],
+  [
+   7.003330703852893,
+   1.4041701830736308,
+   0.21380286405258236,
+   1798046860.5660894,
+   "A simple indoor scene with a large dark brown wall on the left, a smaller dark brown wall in the middle, and a light gray wall on the right. The dark brown wall on the left has a slight slope, while a"
+  ],
+  [
+   7.611071174032124,
+   1.8735587924087724,
+   0.9633917124439856,
+   1798046868.042852,
+   "Empty room with a dark brown wall and a blue object on the left side, with a light gray floor."
+  ],
+  [
+   7.672438481097758,
+   1.8070925490510878,
+   -0.3911905473852862,
+   1798046875.474327,
+   "A simple indoor scene with two intersecting walls forming a corner, a dark blue chair centered between them, and a light-colored floor below."
+  ],
+  [
+   7.678476508229572,
+   0.17698654049924076,
+   -1.5915371742315882,
+   1798046894.575316,
+   "Empty room with a large yellow object on the right, a grey wall on the left, and a grey door in the center."
+  ],
+  [
+   7.638602447455338,
+   -0.5924541981003263,
+   -1.6901557495643151,
+   1798046902.0256262,
+   "Empty room, no visible exit, no goal, no navigation props, no object interaction, no object permanence, no time progression, no cause-and-effect, no understanding, no reasoning, empty room, empty room"
+  ],
+  [
+   7.632018798226955,
+   -2.1194025955672267,
+   -1.5216551469585193,
+   1798046915.9576247,
+   "empty room with a large grey object in the center, a dark brown wall in the back, and a light brown floor."
+  ],
+  [
+   7.290822593563428,
+   -2.204730873131384,
+   -2.703116146991951,
+   1798046921.65996,
+   "Indoor space with walls, floor, and a partially visible door, no furniture or vegetation."
+  ],
+  [
+   5.8464270695460065,
+   -2.2475900500473345,
+   -3.0662452796034074,
+   1798046934.210086,
+   "Empty room with two walls and a ceiling, no furniture or other objects visible."
+  ],
+  [
+   5.030489256902626,
+   -2.2872877768307616,
+   -3.1184204615904796,
+   1798046940.9196148,
+   "Indoor space with a large grey wall, a dark brown wall, and a wooden structure on the right, with a blue object near the wooden structure."
+  ]
+ ]
+}
