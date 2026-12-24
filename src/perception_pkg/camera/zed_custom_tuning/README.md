@@ -97,6 +97,7 @@ The full reasoning sits beside each value in `config/zed_overrides.yaml`.
 | `depth.openni_depth_mode` | `false` (32FC1 m) | `true` (16UC1 mm) | Matches RTAB-Map's `Mem/SaveDepth16Format`, so depth is stored natively without a per-frame conversion |
 | `depth.point_cloud_res` | `COMPACT` | `REDUCED` | The local costmap bins the cloud into 0.05 m cells; more resolution only costs GPU |
 | `depth.point_cloud_freq` | `10.0` | `10.0` (pinned) | 2x the local costmap's 5 Hz update; pinned because the costmap depends on it |
+| `depth.remove_saturated_areas` | `true` | `false` | Blanking overexposed pixels leaves stray depth at their edges, which marks false obstacles on sunlit floor and windows |
 | `object_detection.od_enabled` | `false` | `true` | Feeds `person_obstacles`. The collision monitor stops the rover if detections stop |
 
 **Keep `pub_frame_rate` equal to `grab_compute_capping_fps`.** Publishing

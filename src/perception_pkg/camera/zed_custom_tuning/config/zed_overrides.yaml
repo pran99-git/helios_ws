@@ -123,6 +123,9 @@
             # 2x the local costmap's 5 Hz update. Faster only ages out marks
             # sooner than the costmap can use them.
             point_cloud_freq: 10.0        # Hz
+            # When true, the SDK blanks overexposed pixels, and stray depth at the
+            # blanked edges marks false obstacles on sunlit floor and windows.
+            remove_saturated_areas: false # bool, keep depth in overexposed areas
 
         object_detection:
             # People detection feeds person_obstacles, which makes the planner
